@@ -418,11 +418,18 @@ export function setupHTML(saved, defaults) {
       `You have just taken office. Every month, documents land on your desk: building permits,
       agreements with neighboring towns, decrees and petitions from the people. Check the map, negotiate, take out loans, decide and stamp.`,
     )}</p>
+    <p class="save-note"><b>💾 ${T('Su partida se guarda sola', 'Your game saves itself')}</b> ${T(
+      'en este navegador. Si cierra el juego, vuelva a abrirlo en el mismo navegador y dispositivo y le aparecerá «Continuar». En otro navegador, en otro equipo o en modo incógnito no la va a encontrar, y si borra los datos del navegador se pierde.',
+      'in this browser. If you close the game, open it again in the same browser and device and you will see “Continue”. In another browser, on another device or in private mode it won’t be there, and clearing your browser data deletes it.',
+    )}</p>
     ${saved
       ? `<button class="btn-sign continue" data-continue>${T(
           `Continuar en ${esc(saved.cityName)} · mes ${saved.month} de ${saved.maxMonths}`,
           `Continue in ${esc(saved.cityName)} · month ${saved.month} of ${saved.maxMonths}`,
-        )}</button><div class="or">${T('o empiece una gestión nueva', 'or start a new term')}</div>`
+        )}</button><div class="or">${T(
+          'o empiece una gestión nueva (reemplaza la partida guardada)',
+          'or start a new term (it replaces the saved game)',
+        )}</div>`
       : ''}
     <form class="setup-form" autocomplete="off">
       <div class="field-row">

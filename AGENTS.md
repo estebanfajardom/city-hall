@@ -234,6 +234,7 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
 - Música: `stress(state)` 0–1 (aprobación bajo la meta, caja, apagones, basura, contaminación,
   semáforo, recta final) → `music.setStress`; cambia de ánimo (tranquilo/inquieto/tenso) al final de
   cada ciclo, con histéresis. El audio arranca con el primer toque (política de los navegadores).
+- Ventanas (inicio, opciones, banco, periódico, final): `openModal` reemplaza `#modal` por un elemento nuevo cada vez, para que no se acumulen manejadores de eventos entre ventanas (bug v0.3: abrir Opciones desde el inicio y luego "Volver al despacho" en partida vaciaba el despacho).
 - Celular (≤900 px): una columna, barra inferior con bandeja, botones y sellos; los sellos y el
   cierre de mes se muestran solo cuando sirven; el plano se abre como hoja encima (🗺).
 - Recorrido guiado (tutorial.js): 13 pasos; ilumina cada parte (libreta, plano, bandeja, escritorio,
@@ -244,6 +245,7 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   guarda en `state.tutorial = { step }` (null = terminado).
 - Todo el texto del juego en español, tratando al jugador de "usted" (en el chat con el dueño, en
   cambio, se le trata de vos/tú). En inglés: "Mr. Mayor" / "Madam Mayor".
+- La pantalla de inicio explica el guardado: la partida se guarda sola en `localStorage` de ESE navegador y dispositivo (no pasa a otro navegador/equipo, ni sobrevive al modo incógnito o a borrar datos), y empezar una nueva reemplaza la guardada. El dueño no sabía que había autoguardado: mantener ese aviso claro.
 - Esquina inferior izquierda (escritorio, no en celular): `v0.3.0 · Creado por Esteban Fajardo`; la
   misma línea aparece al pie de la pantalla de inicio, de Opciones y del final.
 

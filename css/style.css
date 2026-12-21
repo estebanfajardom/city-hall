@@ -851,6 +851,8 @@ body.backdrop .modal { background: rgba(15, 10, 6, .55); }
 .title-card h2 { font: 700 1.9rem var(--serif); margin: .3rem 0 .6rem; }
 .subtitle { margin: .3rem 0 1rem; font: italic 1.15rem var(--script); letter-spacing: .04em; }
 .intro { font: .88rem/1.5 var(--typed); text-align: left; }
+.save-note { margin: .2rem 0 .6rem; padding: .5rem .7rem; text-align: left; font: .8rem/1.45 var(--text); border-left: 3px solid #a8853f; background: rgba(201, 160, 50, .12); }
+.save-note b { font: 700 .95rem var(--serif); }
 .title-actions { display: flex; flex-direction: column; gap: .6rem; margin-top: 1rem; }
 .continue { width: 100%; }
 .or { margin: .7rem 0 .2rem; font: italic .85rem var(--serif); opacity: .7; }

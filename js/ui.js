@@ -729,8 +729,13 @@ function renderTools() {
 // ---------------------------------------------------------------------------
 // Ventanas modales
 // ---------------------------------------------------------------------------
+// Cada ventana usa un #modal nuevo: los manejadores de eventos de la ventana anterior se van con
+// el elemento viejo. (Antes se reusaba el mismo y se acumulaban: el "volver" de Opciones del menú
+// seguía vivo dentro de la partida y vaciaba el despacho.)
 function openModal(kind, html, onMount) {
-  const m = $('#modal');
+  const old = $('#modal');
+  const m = old.cloneNode(false);
+  old.replaceWith(m);
   modalKind = kind;
   m.className = `modal modal-${kind}`;
   m.innerHTML = html;
