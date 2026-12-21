@@ -4,6 +4,7 @@ import * as G from './game.js';
 import { Rng } from './rng.js';
 import { drawMap, eventToTile, sectorName, siteContext } from './map.js';
 import { TERRAIN } from './data/terrain.js';
+import { DIFFICULTIES } from './data/difficulty.js';
 import { BUILDINGS } from './data/buildings.js';
 import { TRADE_KINDS } from './data/cities.js';
 import { cityName as randomCityName } from './data/names.js';
@@ -551,7 +552,7 @@ function renderLedger() {
     card(
       T('Mes', 'Month'),
       `${Math.min(state.month, state.maxMonths)} / ${state.maxMonths}`,
-      state.pending.length ? T(`${state.pending.length} obra(s) en curso`, `${state.pending.length} project(s) underway`) : tr(state.rules.label),
+      state.pending.length ? T(`${state.pending.length} obra(s) en curso`, `${state.pending.length} project(s) underway`) : tr(DIFFICULTIES[state.difficulty]?.label ?? state.rules.label), // las partidas v0.2 guardaron el nombre solo en español
     ),
     card(T('Tesorería', 'Treasury'), money(state.money), T(`${signedMoney(b.net)}/mes estimado`, `${signedMoney(b.net)}/month est.`), state.money < 0 ? 'bad' : ''),
     `<button class="stat stat-btn light-${ind.light}" data-open="bank" title="${T('Crédito público', 'Public credit')}">

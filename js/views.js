@@ -155,7 +155,7 @@ function proposalDoc(doc, state, counterOpen) {
   const terrain = doc.claimedTerrain ? tr(TERRAIN[doc.claimedTerrain].name).toLowerCase() : '';
   const soil = doc.relocated
     ? `<i>${T('Pendiente: la obra fue reubicada por el Despacho.', 'Pending: the project was relocated by the Office.')}</i>`
-    : T(`«Terreno de ${terrain}, apto para la obra.»`, `“${terrain[0]?.toUpperCase() + terrain.slice(1)} ground, suitable for the project.”`);
+    : T(`«Terreno de ${terrain}, apto para la obra.»`, `“Terrain: ${terrain}. Suitable for the project.”`);
   return docShell(
     doc,
     state,

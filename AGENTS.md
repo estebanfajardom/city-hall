@@ -145,6 +145,20 @@ de partidas viejas siguen funcionando (`tr()` los devuelve tal cual).
 
 Los datos (obras, decretos, tipos de banco) **no** se guardan en el estado: se referencian por id.
 
+### Partidas guardadas: no romperlas al publicar
+- La partida vive en el `localStorage` del navegador de cada jugador, atado al dominio. Publicar en
+  Vercel no la borra. Las partidas se pierden si se cambia `SAVE_VERSION` (el juego descarta las de
+  otra versión), si el cambio en el estado rompe el código que las lee o si el juego se muda de
+  dominio (cada dominio tiene su propio `localStorage`).
+- Regla: los cambios deben aceptar partidas viejas (campos que falten → valor por defecto; textos que
+  sean string en vez de `{ es, en }` → `tr()` ya lo maneja; ids de obras/decretos/bancos no se borran
+  ni se renombran). Subir `SAVE_VERSION` solo si no hay otra salida, y avisarle al dueño antes, porque
+  borra las partidas de todos.
+- `tests/partidas-viejas.test.js` carga partidas reales de la v0.2 (`tests/fixtures/partidas-v0.2.json`:
+  mapa 8×8, textos solo en español, en el escritorio y con el periódico abierto), las dibuja en los dos
+  idiomas y las juega hasta el final. Corre con `npm test`. Al publicar una versión que cambie el
+  estado, agregar también partidas de la versión anterior a los fixtures.
+
 ## 6. Mecánicas
 
 ### Dificultad y duración (data/difficulty.js)
@@ -340,6 +354,8 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   celular y plano en celular). Al subir de versión: cambiar `js/version.js` y `package.json`.
 - Publicado: repo `github.com/estebanfajardom/city-hall` (rama `main`) conectado a Vercel (preset
   "Other", sin build; cada push a `main` despliega solo).
+- Analítica: Vercel Web Analytics (sin cookies, así que no hace falta aviso de cookies). El script se
+  carga en `index.html` solo fuera de localhost. Hay que activarla en Vercel → proyecto → Analytics.
 - Pendiente: feedback del dueño y de quienes lo prueben (también en celular); dominio propio si gusta;
   botón de donaciones.
 - Ideas: sobornos (sobres con plata) y escándalos, asesores con opiniones contradictorias, clima por

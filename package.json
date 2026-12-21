@@ -6,6 +6,6 @@
   "description": "Simulador de alcaldía estilo papeleo: aprueba, rechaza y negocia desde el despacho del alcalde.",
   "scripts": {
     "start": "npx --yes serve -l 5173 .",
-    "test": "node tests/simulacion.test.js"
+    "test": "node tests/simulacion.test.js && node tests/partidas-viejas.test.js"
   }
 }
