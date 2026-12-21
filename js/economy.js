@@ -1,11 +1,13 @@
 // Simulación mensual: balances, contaminación, aprobación, población, deuda y noticias.
 // Sin DOM: se puede probar desde Node (npm test).
 // Los parámetros que dependen de la dificultad están en state.rules (ver data/difficulty.js).
+// Noticias, rubros y finales se guardan en los dos idiomas ({ es, en }, ver i18n.js).
 import { BUILDINGS } from './data/buildings.js';
 import { TRADE_KINDS } from './data/cities.js';
 import { tileAt, sectorName } from './map.js';
 import { loanStep } from './finance.js';
 import { money } from './format.js';
+import { tr, bi, pick } from './i18n.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -131,11 +133,12 @@ export function simulateMonth(state, rng) {
   const rules = state.rules;
   const before = { money: state.money, pop: state.pop, approval: state.approval, pollution: state.pollution };
   const news = [];
-  const push = (tone, headline, text, weight) => news.push({ tone, headline, text, weight });
+  // headline/text: (l) => string en el idioma l; se guardan como { es, en }
+  const push = (tone, headline, text, weight) => news.push({ tone, headline: headline && bi(headline), text: bi(text), weight });
+  const bname = (type, l) => tr(BUILDINGS[type].name, l);
 
   // 1. Obras que terminan este mes
   for (const p of state.pending) {
-    const def = BUILDINGS[p.type];
     const tile = tileAt(state.map, p.x, p.y);
     const where = sectorName(p.x, p.y);
     tile.underConstruction = false;
@@ -143,8 +146,15 @@ export function simulateMonth(state, rng) {
       tile.building = p.type;
       state.buildings.push({ type: p.type, x: p.x, y: p.y, cost: p.cost, monthly: p.monthly, floodRisk: p.floodRisk, month: state.month });
       applyEffects(state, p.onBuild);
-      const extra = p.notes.length ? ` Informe de obra: ${p.notes.join(' ')}` : '';
-      push('good', `¡Inaugurada la obra ${def.name}!`, `Se inauguró ${def.name} en el sector ${where}.${extra}`, 3);
+      const notes = (l) => p.notes.map((n) => tr(n, l)).join(' ');
+      push(
+        'good',
+        (l) => pick(l, `¡Inaugurada la obra ${bname(p.type, l)}!`, `${bname(p.type, l)} opens!`),
+        (l) =>
+          pick(l, `Se inauguró ${bname(p.type, l)} en el sector ${where}.`, `The ${bname(p.type, l)} opened in sector ${where}.`) +
+          (p.notes.length ? pick(l, ` Informe de obra: ${notes(l)}`, ` Site report: ${notes(l)}`) : ''),
+        3,
+      );
     } else {
       tile.building = null;
       const refund = Math.round((p.cost * TUNING.failRefund) / 100) * 100;
@@ -152,8 +162,13 @@ export function simulateMonth(state, rng) {
       state.approval = clamp(state.approval - 3, 0, 100);
       push(
         'bad',
-        `Escándalo en ${where}: obra abandonada`,
-        `La obra «${def.name}» en ${where} fue abandonada. ${p.notes.join(' ')} Se recuperaron ${money(refund)} de ${money(p.cost)}.`,
+        (l) => pick(l, `Escándalo en ${where}: obra abandonada`, `Scandal in ${where}: project abandoned`),
+        (l) =>
+          pick(
+            l,
+            `La obra «${bname(p.type, l)}» en ${where} fue abandonada. ${p.notes.map((n) => tr(n, l)).join(' ')} Se recuperaron ${money(refund, l)} de ${money(p.cost, l)}.`,
+            `The «${bname(p.type, l)}» project in ${where} was abandoned. ${p.notes.map((n) => tr(n, l)).join(' ')} ${money(refund, l)} of ${money(p.cost, l)} was recovered.`,
+          ),
         5,
       );
     }
@@ -170,7 +185,7 @@ export function simulateMonth(state, rng) {
       loan.status = 'active';
       const net = loan.principal - loan.fee;
       disbursed += net;
-      push('good', null, `${loan.bankName} desembolsó ${money(net)} del crédito aprobado.`, 2);
+      push('good', null, (l) => pick(l, `${loan.bankName} desembolsó ${money(net, l)} del crédito aprobado.`, `${loan.bankName} disbursed ${money(net, l)} of the approved loan.`), 2);
       continue;
     }
     const { interest, capital } = loanStep(loan);
@@ -182,14 +197,19 @@ export function simulateMonth(state, rng) {
       state.approval = clamp(state.approval - 5, 0, 100);
       push(
         'bad',
-        'La Alcaldía, endeudada con una financiera',
-        `La prensa revela que la Alcaldía tomó un crédito con ${loan.bankName} a ${loan.rateEA.toFixed(1)}% E.A. La oposición habla de "despilfarro".`,
+        (l) => pick(l, 'La Alcaldía, endeudada con una financiera', 'City Hall in debt to a loan shark'),
+        (l) =>
+          pick(
+            l,
+            `La prensa revela que la Alcaldía tomó un crédito con ${loan.bankName} a ${loan.rateEA.toFixed(1)}% E.A. La oposición habla de "despilfarro".`,
+            `The press reveals that City Hall took a loan from ${loan.bankName} at ${loan.rateEA.toFixed(1)}% APR. The opposition calls it "squandering".`,
+          ),
         4,
       );
     }
   }
   for (const loan of state.loans.filter((l) => l.status === 'active' && (l.balance < 1 || l.monthsPaid >= l.term))) {
-    push('good', null, `Se terminó de pagar el crédito con ${loan.bankName}.`, 1);
+    push('good', null, (l) => pick(l, `Se terminó de pagar el crédito con ${loan.bankName}.`, `The loan with ${loan.bankName} is fully paid off.`), 1);
   }
   state.loans = state.loans.filter((l) => !(l.status === 'active' && (l.balance < 1 || l.monthsPaid >= l.term)));
 
@@ -201,7 +221,17 @@ export function simulateMonth(state, rng) {
     repairs += cost;
     state.approval = clamp(state.approval - 1.5, 0, 100);
     const where = sectorName(b.x, b.y);
-    push('bad', `Creciente golpea el sector ${where}`, `El agua inundó ${BUILDINGS[b.type].name} (${where}). Reparaciones: ${money(cost)}.`, 4);
+    push(
+      'bad',
+      (l) => pick(l, `Creciente golpea el sector ${where}`, `Flood hits sector ${where}`),
+      (l) =>
+        pick(
+          l,
+          `El agua inundó ${bname(b.type, l)} (${where}). Reparaciones: ${money(cost, l)}.`,
+          `Water flooded the ${bname(b.type, l)} (${where}). Repairs: ${money(cost, l)}.`,
+        ),
+      4,
+    );
   }
   state.money += bal.net - repairs + disbursed;
 
@@ -225,29 +255,62 @@ export function simulateMonth(state, rng) {
     bal.growth;
   state.pop = Math.max(1000, Math.round(state.pop * (1 + rate)));
 
-  if (bal.deficit > 0) push('bad', `¡Apagones en ${state.cityName}!`, `Faltaron ${bal.deficit} MW. Barrios enteros a oscuras.`, 4);
+  if (bal.deficit > 0) {
+    push(
+      'bad',
+      (l) => pick(l, `¡Apagones en ${state.cityName}!`, `Blackouts in ${state.cityName}!`),
+      (l) => pick(l, `Faltaron ${bal.deficit} MW. Barrios enteros a oscuras.`, `${bal.deficit} MW short. Whole neighborhoods in the dark.`),
+      4,
+    );
+  }
   if (bal.wasteOverflow > 0) {
-    push('bad', 'Montañas de basura en las calles', `${bal.wasteOverflow} t de residuos sin dónde disponer se acumulan en las esquinas.`, 4);
+    push(
+      'bad',
+      (l) => pick(l, 'Montañas de basura en las calles', 'Mountains of garbage in the streets'),
+      (l) =>
+        pick(
+          l,
+          `${bal.wasteOverflow} t de residuos sin dónde disponer se acumulan en las esquinas.`,
+          `${bal.wasteOverflow} t of waste with nowhere to go pile up on street corners.`,
+        ),
+      4,
+    );
   }
 
   // 6. El vertedero viejo se sigue llenando
   const prevLandfill = state.oldLandfill;
   state.oldLandfill = Math.max(0, state.oldLandfill - rules.landfillDecay);
   if (prevLandfill > 0 && state.oldLandfill === 0) {
-    push('bad', 'Cierra el vertedero municipal', 'El vertedero municipal cerró: ya no recibe ni una tonelada más.', 3);
+    push(
+      'bad',
+      (l) => pick(l, 'Cierra el vertedero municipal', 'Town dump closes'),
+      (l) => pick(l, 'El vertedero municipal cerró: ya no recibe ni una tonelada más.', "The town dump has closed: it won't take a single ton more."),
+      3,
+    );
   } else if (state.oldLandfill > 0 && state.oldLandfill <= 24) {
-    push('neutral', 'El vertedero municipal, al límite', `El vertedero municipal solo admite ${state.oldLandfill} t/mes y se sigue llenando.`, 2);
+    const left = state.oldLandfill;
+    push(
+      'neutral',
+      (l) => pick(l, 'El vertedero municipal, al límite', 'Town dump at its limit'),
+      (l) =>
+        pick(l, `El vertedero municipal solo admite ${left} t/mes y se sigue llenando.`, `The town dump only takes ${left} t/month and keeps filling up.`),
+      2,
+    );
   }
 
   // 7. Convenios y modificadores que vencen
   for (const c of state.contracts) c.monthsLeft -= 1;
   for (const c of state.contracts.filter((c) => c.monthsLeft <= 0)) {
-    push('neutral', null, `Venció el convenio con ${state.neighbors[c.city].name}: ${TRADE_KINDS[c.kind].short(c.amount)}.`, 1);
+    const city = state.neighbors[c.city].name;
+    const what = (l) => TRADE_KINDS[c.kind].short(c.amount, l);
+    push('neutral', null, (l) => pick(l, `Venció el convenio con ${city}: ${what(l)}.`, `The agreement with ${city} expired: ${what(l)}.`), 1);
   }
   state.contracts = state.contracts.filter((c) => c.monthsLeft > 0);
 
   for (const m of state.modifiers) m.monthsLeft -= 1;
-  for (const m of state.modifiers.filter((m) => m.monthsLeft <= 0)) push('neutral', null, `Terminó: ${m.label}.`, 1);
+  for (const m of state.modifiers.filter((m) => m.monthsLeft <= 0)) {
+    push('neutral', null, (l) => pick(l, `Terminó: ${tr(m.label, l)}.`, `Ended: ${tr(m.label, l)}.`), 1);
+  }
   state.modifiers = state.modifiers.filter((m) => m.monthsLeft > 0);
 
   // 8. Las relaciones vuelven lentamente a la neutralidad; la tasa de referencia se mueve
@@ -255,13 +318,42 @@ export function simulateMonth(state, rng) {
   const prevIbr = state.ibr;
   state.ibr = Math.round(clamp(state.ibr + rng.range(-0.35, 0.35), 6, 14) * 100) / 100;
   if (Math.abs(state.ibr - prevIbr) > 0.3) {
-    push('neutral', null, `El Banco Central ${state.ibr > prevIbr ? 'subió' : 'bajó'} las tasas: la IBR queda en ${state.ibr.toFixed(2)}% E.A.`, 1);
+    const up = state.ibr > prevIbr;
+    const ibr = state.ibr.toFixed(2);
+    push(
+      'neutral',
+      null,
+      (l) =>
+        pick(
+          l,
+          `El Banco Central ${up ? 'subió' : 'bajó'} las tasas: la IBR queda en ${ibr}% E.A.`,
+          `The Central Bank ${up ? 'raised' : 'cut'} rates: the benchmark rate (IBR) is now ${ibr}%.`,
+        ),
+      1,
+    );
   }
 
   if (state.pollution > 50) {
-    push('bad', 'Alerta ambiental', 'El aire y el agua están en niveles críticos. Los hospitales reportan más consultas respiratorias.', 3);
+    push(
+      'bad',
+      (l) => pick(l, 'Alerta ambiental', 'Environmental alert'),
+      (l) =>
+        pick(
+          l,
+          'El aire y el agua están en niveles críticos. Los hospitales reportan más consultas respiratorias.',
+          'Air and water are at critical levels. Hospitals report more respiratory cases.',
+        ),
+      3,
+    );
   }
-  if (!news.length) push('neutral', `Mes tranquilo en ${state.cityName}`, 'Nada grave que reportar. Los cafés comentan el clima.', 0);
+  if (!news.length) {
+    push(
+      'neutral',
+      (l) => pick(l, `Mes tranquilo en ${state.cityName}`, `A quiet month in ${state.cityName}`),
+      (l) => pick(l, 'Nada grave que reportar. Los cafés comentan el clima.', 'Nothing serious to report. The cafés are chatting about the weather.'),
+      0,
+    );
+  }
   news.sort((a, b) => b.weight - a.weight);
 
   const report = {
@@ -270,14 +362,14 @@ export function simulateMonth(state, rng) {
     before,
     after: { money: state.money, pop: state.pop, approval: state.approval, pollution: state.pollution },
     finance: [
-      ['Impuestos', bal.taxes],
-      ['Funcionamiento', -bal.expenses],
-      ['Obras y empresas', bal.buildingsMoney],
-      ['Convenios', bal.contractsMoney],
-      ['Otros compromisos', bal.modsMoney],
-      ['Servicio de la deuda', -bal.debtService],
-      ['Desembolsos de crédito', disbursed],
-      ['Reparaciones', -repairs],
+      [{ es: 'Impuestos', en: 'Taxes' }, bal.taxes],
+      [{ es: 'Funcionamiento', en: 'Operations' }, -bal.expenses],
+      [{ es: 'Obras y empresas', en: 'Works and companies' }, bal.buildingsMoney],
+      [{ es: 'Convenios', en: 'Agreements' }, bal.contractsMoney],
+      [{ es: 'Otros compromisos', en: 'Other commitments' }, bal.modsMoney],
+      [{ es: 'Servicio de la deuda', en: 'Debt service' }, -bal.debtService],
+      [{ es: 'Desembolsos de crédito', en: 'Loan disbursements' }, disbursed],
+      [{ es: 'Reparaciones', en: 'Repairs' }, -repairs],
     ].filter(([, v]) => v !== 0),
     balance: bal,
   };
@@ -294,32 +386,51 @@ export function checkEnd(state) {
     return {
       over: true,
       win: false,
-      title: 'Intervención de la Gobernación',
-      text: 'Las arcas municipales quebraron. La Gobernación asume el control fiscal y usted sale del Despacho por la puerta de atrás.',
+      title: { es: 'Intervención de la Gobernación', en: 'State takeover' },
+      text: {
+        es: 'Las arcas municipales quebraron. La Gobernación asume el control fiscal y usted sale del Despacho por la puerta de atrás.',
+        en: 'The town coffers went bust. The state government takes over the finances and you leave the Office through the back door.',
+      },
     };
   }
   if (state.approval < r.revocation) {
     return {
       over: true,
       win: false,
-      title: 'Revocatoria del mandato',
-      text: 'Los ciudadanos firmaron en masa. La revocatoria fue un éxito y su periodo termina antes de tiempo.',
+      title: { es: 'Revocatoria del mandato', en: 'Recall election' },
+      text: {
+        es: 'Los ciudadanos firmaron en masa. La revocatoria fue un éxito y su periodo termina antes de tiempo.',
+        en: 'Citizens signed en masse. The recall succeeded and your term ends early.',
+      },
     };
   }
   if (state.month > state.maxMonths) {
     const a = Math.round(state.approval);
+    const city = state.cityName;
     return a >= r.electionTarget
       ? {
           over: true,
           win: true,
-          title: 'Elecciones: su movimiento gana',
-          text: `Con ${a}% de aprobación (la meta era ${r.electionTarget}%), ${state.cityName} premia su gestión y su sucesor llega con el camino despejado.`,
+          title: { es: 'Elecciones: su movimiento gana', en: 'Election: your movement wins' },
+          text: bi((l) =>
+            pick(
+              l,
+              `Con ${a}% de aprobación (la meta era ${r.electionTarget}%), ${city} premia su gestión y su sucesor llega con el camino despejado.`,
+              `With ${a}% approval (the target was ${r.electionTarget}%), ${city} rewards your term and your successor takes office with a clear path.`,
+            ),
+          ),
         }
       : {
           over: true,
           win: false,
-          title: 'Derrota en las urnas',
-          text: `Con ${a}% de aprobación (hacía falta ${r.electionTarget}%), la oposición gana la alcaldía de ${state.cityName} y promete "revisar todos los contratos".`,
+          title: { es: 'Derrota en las urnas', en: 'Defeat at the polls' },
+          text: bi((l) =>
+            pick(
+              l,
+              `Con ${a}% de aprobación (hacía falta ${r.electionTarget}%), la oposición gana la alcaldía de ${city} y promete "revisar todos los contratos".`,
+              `With ${a}% approval (${r.electionTarget}% was needed), the opposition wins City Hall in ${city} and promises to "review every contract".`,
+            ),
+          ),
         };
   }
   return null;

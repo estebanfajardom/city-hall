@@ -8,8 +8,8 @@ import { BUILDINGS } from './data/buildings.js';
 import { TRADE_KINDS } from './data/cities.js';
 import { cityName as randomCityName } from './data/names.js';
 import { computeBalance } from './economy.js';
-import { debtIndicators } from './banking.js';
-import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML } from './views.js';
+import { debtIndicators, lightName } from './banking.js';
+import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML } from './views.js';
 import { bankHTML } from './bankview.js';
 import { roomSVG, updateClock } from './room.js';
 import { money, signedMoney, num, esc } from './format.js';
@@ -18,6 +18,8 @@ import { loadSettings, saveSettings } from './settings.js';
 import { setBusVolume } from './audio.js';
 import { music } from './music.js';
 import { sfx } from './sfx.js';
+import { initTutorial, resumeTutorial, startTutorial, refreshTutorial } from './tutorial.js';
+import { T, tr, setLang, defaultLang } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,10 +43,49 @@ let bankConfirm = null;
 let audioUnlocked = false;
 
 export function boot() {
+  setLang(settings.lang || defaultLang());
+  applyStaticText();
   applySettings();
   bindOnce();
+  initTutorial({
+    getState: () => state,
+    save: () => state && Save.save(state),
+    onDone: () => {
+      settings.tutorialDone = true;
+      saveSettings(settings);
+    },
+  });
   setInterval(() => updateClock(document), 20000);
   showSetup();
+}
+
+// ---------------------------------------------------------------------------
+// Idioma: textos fijos del HTML (data-i18n="es|en") y cambio en caliente
+// ---------------------------------------------------------------------------
+function applyStaticText() {
+  const pickText = (v) => {
+    const [es, en] = v.split('|');
+    return T(es, en);
+  };
+  document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = pickText(el.dataset.i18n)));
+  document.querySelectorAll('[data-i18n-label]').forEach((el) => el.setAttribute('aria-label', pickText(el.dataset.i18nLabel)));
+  document.title = T('City Hall — Despacho del Alcalde', "City Hall — The Mayor's Office");
+  $('#credit').innerHTML = creditHTML();
+}
+
+// Cambia el idioma y redibuja todo lo visible. Los textos guardados en la partida
+// están en los dos idiomas, así que también se traducen.
+function changeLanguage(lang, redrawModal) {
+  if (lang === settings.lang) return;
+  settings.lang = setLang(lang);
+  saveSettings(settings);
+  sfx.click();
+  applyStaticText();
+  const s = state || backdrop;
+  if (s) paintRoom(s);
+  if (state) renderAll();
+  refreshTutorial();
+  redrawModal();
 }
 
 // ---------------------------------------------------------------------------
@@ -115,10 +156,12 @@ function startWith(s) {
   renderAll();
   if (state.status) showEnding();
   else if (state.phase === 'report' && state.lastReport) showReport(state.lastReport);
+  resumeTutorial();
 }
 
-function showSetup() {
+function showSetup(keep = null) {
   state = null;
+  resumeTutorial(); // sin partida: esconde el recorrido
   const saved = Save.load();
   const canContinue = saved && !saved.status ? saved : null;
   backdrop = canContinue || G.newGame({ seed: 20261 });
@@ -126,9 +169,32 @@ function showSetup() {
   paintRoom(backdrop);
   clearDesk();
   const dice = new Rng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
-  const defaults = { city: randomCityName(dice), honorific: dice.chance(0.5) ? 'alcalde' : 'alcaldesa', months: 24, difficulty: 'normal' };
+  const defaults = keep || {
+    city: randomCityName(dice),
+    honorific: dice.chance(0.5) ? 'alcalde' : 'alcaldesa',
+    months: 24,
+    difficulty: 'normal',
+    tutorial: !settings.tutorialDone,
+  };
+  // Lo que lleve llenado el jugador, para no perderlo si cambia de idioma
+  const current = (root) => {
+    const f = new FormData(root.querySelector('form'));
+    return {
+      city: String(f.get('city') || '') || defaults.city,
+      honorific: f.get('honorific'),
+      months: Number(f.get('months')),
+      difficulty: f.get('difficulty'),
+      tutorial: !!f.get('tutorial'),
+    };
+  };
 
-  openModal('setup', setupHTML(canContinue, defaults) + '<button class="corner-opt" data-options>⚙ Opciones</button>', (root) => {
+  openModal('setup', setupHTML(canContinue, defaults) + `<button class="corner-opt" data-options>⚙ ${T('Opciones', 'Options')}</button>`, (root) => {
+    root.querySelectorAll('[data-lang]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const keepNow = current(root);
+        changeLanguage(b.dataset.lang, () => showSetup(keepNow));
+      }),
+    );
     root.addEventListener('change', (e) => {
       const input = e.target;
       if (input.type !== 'radio') return;
@@ -153,6 +219,7 @@ function showSetup() {
         months: Number(f.get('months')),
         difficulty: f.get('difficulty'),
       });
+      if (f.get('tutorial')) s.tutorial = { step: 0 };
       Save.save(s);
       sfx.pen();
       closeModal();
@@ -295,9 +362,9 @@ function onCounterInput(e) {
   if (!out) return;
   if (d.kind === 'trade') {
     const k = TRADE_KINDS[d.tradeKind];
-    out.textContent = `${signedMoney(v * d.amount * (k.weReceive ? 1 : -1))} / mes`;
+    out.textContent = `${signedMoney(v * d.amount * (k.weReceive ? 1 : -1))} / ${T('mes', 'month')}`;
   } else {
-    out.textContent = `${Math.round((1 - v / d.cost) * 100)}% menos`;
+    out.textContent = `${Math.round((1 - v / d.cost) * 100)}% ${T('menos', 'less')}`;
   }
 }
 
@@ -310,12 +377,16 @@ async function onCounterSubmit(e) {
     sfx.nope();
     toast(msg, 'bad');
   };
-  if (!(v > 0)) return bad('Escriba un valor válido.');
-  if (d.kind === 'proposal' && v >= d.cost) return bad('Eso no es una contraoferta: es igual o más que lo cotizado.');
+  if (!(v > 0)) return bad(T('Escriba un valor válido.', 'Enter a valid amount.'));
+  if (d.kind === 'proposal' && v >= d.cost) return bad(T('Eso no es una contraoferta: es igual o más que lo cotizado.', "That's not a counteroffer: it's equal to or more than the quote."));
   if (d.kind === 'trade') {
     const k = TRADE_KINDS[d.tradeKind];
     if (k.weReceive ? v <= d.price : v >= d.price) {
-      return bad(k.weReceive ? 'Pida más de lo que ofrecen, o simplemente apruebe.' : 'Ofrezca pagar menos de lo que piden, o simplemente apruebe.');
+      return bad(
+        k.weReceive
+          ? T('Pida más de lo que ofrecen, o simplemente apruebe.', 'Ask for more than they offer, or just approve.')
+          : T('Ofrezca pagar menos de lo que piden, o simplemente apruebe.', 'Offer to pay less than they ask, or just approve.'),
+      );
     }
   }
   await stampAndSend('counter', { price: v });
@@ -386,7 +457,7 @@ async function stampDoc(action) {
   if (busy || !state.desk) return;
   if (pickMode) {
     sfx.nope();
-    return toast('Termine o cancele la reubicación primero (Esc).', 'bad');
+    return toast(T('Termine o cancele la reubicación primero (Esc).', 'Finish or cancel the relocation first (Esc).'), 'bad');
   }
   if (action === 'approve') {
     const chk = G.canApprove(state, state.desk);
@@ -398,7 +469,12 @@ async function stampDoc(action) {
   await stampAndSend(action, {});
 }
 
-const INK = { approve: 'Aprobado', reject: 'Rechazado', archive: 'Archivado', counter: 'Contraoferta' };
+const INK = () => ({
+  approve: T('Aprobado', 'Approved'),
+  reject: T('Rechazado', 'Rejected'),
+  archive: T('Archivado', 'Filed'),
+  counter: T('Contraoferta', 'Counteroffer'),
+});
 
 async function stampAndSend(action, payload) {
   busy = true;
@@ -406,7 +482,7 @@ async function stampAndSend(action, payload) {
   if (docEl) {
     const s = document.createElement('div');
     s.className = `imprint ink-${action}`;
-    s.textContent = INK[action];
+    s.textContent = INK()[action];
     s.style.setProperty('--r', `${(Math.random() * 24 - 12).toFixed(1)}deg`);
     const visible = Math.max(0, $('#workspace').scrollTop);
     s.style.top = `${visible + 60 + Math.random() * 120}px`;
@@ -472,39 +548,70 @@ function renderLedger() {
     `<div class="stat ${cls}"><span class="label">${label}</span><span class="value">${value}</span><span class="sub">${sub}</span>${extra}</div>`;
   const pendingLoans = state.loans.filter((l) => l.status === 'pending').length;
   $('#ledger').innerHTML = [
-    card('Mes', `${Math.min(state.month, state.maxMonths)} / ${state.maxMonths}`, state.pending.length ? `${state.pending.length} obra(s) en curso` : state.rules.label),
-    card('Tesorería', money(state.money), `${signedMoney(b.net)}/mes estimado`, state.money < 0 ? 'bad' : ''),
-    `<button class="stat stat-btn light-${ind.light}" data-open="bank" title="Crédito público">
-      <span class="label">Deuda</span><span class="value">${ind.debt ? money(ind.debt) : 'Sin deuda'}</span>
-      <span class="sub"><i class="dot"></i>${b.debtService ? `cuotas ${money(b.debtService)}/mes` : pendingLoans ? 'desembolso pendiente' : 'semáforo ' + ind.light}</span></button>`,
-    card('Población', num(state.pop), `${money(b.taxes)} en impuestos`),
-    card('Aprobación', `${ap}%`, `Meta: ${target}% al final`, ap < 35 ? 'bad' : ap >= target ? 'good' : '', `<span class="meter"><i style="width:${ap}%"></i><b style="left:${target}%"></b></span>`),
-    card('Contaminación', `${Math.round(state.pollution)}`, state.pollution > 40 ? 'Nivel preocupante' : 'Bajo control', state.pollution > 40 ? 'bad' : ''),
-    card('Energía', `${b.energyProd} / ${b.energyDemand} MW`, b.deficit ? `Déficit de ${b.deficit} MW` : `Sobran ${b.energyBalance} MW`, b.deficit ? 'bad' : ''),
-    card('Basura', `${b.wasteGen} / ${b.wasteCap} t`, b.wasteOverflow ? `Desborde: ${b.wasteOverflow} t` : `Vertedero viejo: ${state.oldLandfill} t`, b.wasteOverflow ? 'bad' : ''),
+    card(
+      T('Mes', 'Month'),
+      `${Math.min(state.month, state.maxMonths)} / ${state.maxMonths}`,
+      state.pending.length ? T(`${state.pending.length} obra(s) en curso`, `${state.pending.length} project(s) underway`) : tr(state.rules.label),
+    ),
+    card(T('Tesorería', 'Treasury'), money(state.money), T(`${signedMoney(b.net)}/mes estimado`, `${signedMoney(b.net)}/month est.`), state.money < 0 ? 'bad' : ''),
+    `<button class="stat stat-btn light-${ind.light}" data-open="bank" title="${T('Crédito público', 'Public credit')}">
+      <span class="label">${T('Deuda', 'Debt')}</span><span class="value">${ind.debt ? money(ind.debt) : T('Sin deuda', 'No debt')}</span>
+      <span class="sub"><i class="dot"></i>${
+        b.debtService
+          ? T(`cuotas ${money(b.debtService)}/mes`, `payments ${money(b.debtService)}/month`)
+          : pendingLoans
+            ? T('desembolso pendiente', 'disbursement pending')
+            : T(`semáforo ${lightName(ind.light).toLowerCase()}`, `${lightName(ind.light).toLowerCase()} light`)
+      }</span></button>`,
+    card(T('Población', 'Population'), num(state.pop), T(`${money(b.taxes)} en impuestos`, `${money(b.taxes)} in taxes`)),
+    card(
+      T('Aprobación', 'Approval'),
+      `${ap}%`,
+      T(`Meta: ${target}% al final`, `Target: ${target}% at the end`),
+      ap < 35 ? 'bad' : ap >= target ? 'good' : '',
+      `<span class="meter"><i style="width:${ap}%"></i><b style="left:${target}%"></b></span>`,
+    ),
+    card(
+      T('Contaminación', 'Pollution'),
+      `${Math.round(state.pollution)}`,
+      state.pollution > 40 ? T('Nivel preocupante', 'Worrying level') : T('Bajo control', 'Under control'),
+      state.pollution > 40 ? 'bad' : '',
+    ),
+    card(
+      T('Energía', 'Energy'),
+      `${b.energyProd} / ${b.energyDemand} MW`,
+      b.deficit ? T(`Déficit de ${b.deficit} MW`, `${b.deficit} MW short`) : T(`Sobran ${b.energyBalance} MW`, `${b.energyBalance} MW spare`),
+      b.deficit ? 'bad' : '',
+    ),
+    card(
+      T('Basura', 'Waste'),
+      `${b.wasteGen} / ${b.wasteCap} t`,
+      b.wasteOverflow ? T(`Desborde: ${b.wasteOverflow} t`, `Overflow: ${b.wasteOverflow} t`) : T(`Vertedero viejo: ${state.oldLandfill} t`, `Old dump: ${state.oldLandfill} t`),
+      b.wasteOverflow ? 'bad' : '',
+    ),
     `<div class="ledger-btns">
-      <button class="icon-btn map-btn" data-open="map" title="Plano del municipio" aria-label="Plano">🗺</button>
-      <button class="icon-btn" data-open="bank" title="Bancos" aria-label="Bancos">🏦</button>
-      <button class="icon-btn" data-open="options" title="Opciones y menú" aria-label="Opciones">⚙</button></div>`,
+      <button class="icon-btn map-btn" data-open="map" title="${T('Plano del municipio', 'Town map')}" aria-label="${T('Plano', 'Map')}">🗺</button>
+      <button class="icon-btn" data-open="bank" title="${T('Bancos', 'Banks')}" aria-label="${T('Bancos', 'Banks')}">🏦</button>
+      <button class="icon-btn" data-open="options" title="${T('Opciones y menú', 'Options and menu')}" aria-label="${T('Opciones', 'Options')}">⚙</button></div>`,
   ].join('');
 }
 
 function tileInfo(t) {
   const c = siteContext(state.map, t);
-  const parts = [`<b>${sectorName(t.x, t.y)}</b>`, TERRAIN[t.terrain].name];
+  const parts = [`<b>${sectorName(t.x, t.y)}</b>`, tr(TERRAIN[t.terrain].name)];
   if (t.terrain !== 'rio' && t.terrain !== 'mar') {
-    if (c.riverside) parts.push('ribereño');
-    if (c.coastal) parts.push('costero');
+    if (c.riverside) parts.push(T('ribereño', 'riverside'));
+    if (c.coastal) parts.push(T('costero', 'coastal'));
   }
-  if (t.mineral) parts.push('◆ yacimiento mineral');
-  if (t.center) parts.push('casco urbano');
+  if (t.mineral) parts.push(T('◆ yacimiento mineral', '◆ mineral deposit'));
+  if (t.center) parts.push(T('casco urbano', 'town center'));
   let extra = '';
   if (t.building) {
     const def = BUILDINGS[t.building];
-    if (t.underConstruction) extra = `<br>🚧 ${def.name} en construcción`;
+    if (t.underConstruction) extra = `<br>🚧 ${tr(def.name)} ${T('en construcción', 'under construction')}`;
     else {
       const b = state.buildings.find((b) => b.x === t.x && b.y === t.y);
-      extra = `<br>${def.icon} ${def.name}: ${shortEffects(b?.monthly)}${b?.floodRisk ? ' · <span class="bad">inundable</span>' : ''}`;
+      extra = `<br>${def.icon} ${tr(def.name)}: ${shortEffects(b?.monthly)}${b?.floodRisk ? ` · <span class="bad">${T('inundable', 'floodable')}</span>` : ''}`;
     }
   }
   return parts.join(' · ') + extra;
@@ -520,28 +627,32 @@ function renderMap() {
     iconOf: (type) => BUILDINGS[type].icon,
   });
   $('#board').classList.toggle('picking', pickMode);
-  $('#map-title').textContent = `Plano de ${state.cityName}`;
+  $('#map-title').textContent = T(`Plano de ${state.cityName}`, `Map of ${state.cityName}`);
   $('#map-info').innerHTML = pickMode
-    ? '<b>Reubicación:</b> toque el nuevo sector (Esc para cancelar). La primera vez cuesta 10% más.'
+    ? T(
+        '<b>Reubicación:</b> toque el nuevo sector (Esc para cancelar). La primera vez cuesta 10% más.',
+        '<b>Relocation:</b> tap the new sector (Esc to cancel). The first time costs 10% more.',
+      )
     : hover
       ? tileInfo(hover)
       : mobile()
-        ? 'Toque un sector para consultarlo.'
-        : 'Pase el cursor sobre el plano para consultar un sector.';
+        ? T('Toque un sector para consultarlo.', 'Tap a sector to inspect it.')
+        : T('Pase el cursor sobre el plano para consultar un sector.', 'Hover over the map to inspect a sector.');
 }
 
 function renderContracts() {
   const rows = state.contracts.map((c) => {
     const k = TRADE_KINDS[c.kind];
     const total = c.amount * c.price * (k.weReceive ? 1 : -1);
-    return `<li><span>${k.short(c.amount)} · ${esc(state.neighbors[c.city].name)}</span><span class="${total >= 0 ? 'good' : 'bad'}">${signedMoney(total)}/mes · ${c.monthsLeft} m</span></li>`;
+    return `<li><span>${k.short(c.amount)} · ${esc(state.neighbors[c.city].name)}</span><span class="${total >= 0 ? 'good' : 'bad'}">${signedMoney(total)}${T('/mes', '/mo')} · ${c.monthsLeft} m</span></li>`;
   });
-  const mods = state.modifiers.map((m) => `<li><span>${esc(m.label)}</span><span>${m.monthsLeft} m</span></li>`);
+  const mods = state.modifiers.map((m) => `<li><span>${esc(tr(m.label))}</span><span>${m.monthsLeft} m</span></li>`);
   const loans = state.loans.map(
-    (l) => `<li><span>🏦 ${esc(l.bankName)}</span><span>${l.status === 'pending' ? 'por desembolsar' : `${money(l.balance)} · ${l.term - l.monthsPaid} m`}</span></li>`,
+    (l) =>
+      `<li><span>🏦 ${esc(l.bankName)}</span><span>${l.status === 'pending' ? T('por desembolsar', 'to be disbursed') : `${money(l.balance)} · ${l.term - l.monthsPaid} m`}</span></li>`,
   );
   const all = rows.concat(mods, loans);
-  $('#contracts').innerHTML = all.length ? all.join('') : '<li class="muted">Ninguno por ahora.</li>';
+  $('#contracts').innerHTML = all.length ? all.join('') : `<li class="muted">${T('Ninguno por ahora.', 'None for now.')}</li>`;
 }
 
 function renderDesk(arriving = false) {
@@ -549,9 +660,9 @@ function renderDesk(arriving = false) {
   if (!state.desk) {
     holder.innerHTML = `<div class="desk-empty">${
       state.inbox.length
-        ? `<span>Tome un documento de la bandeja de entrada</span>`
+        ? `<span>${T('Tome un documento de la bandeja de entrada', 'Take a document from the inbox')}</span>`
         : state.phase === 'desk'
-          ? '<span>No quedan documentos este mes.</span><span>Firme el cierre del mes.</span>'
+          ? `<span>${T('No quedan documentos este mes.', 'No documents left this month.')}</span><span>${T('Firme el cierre del mes.', 'Sign the month-end close.')}</span>`
           : ''
     }</div>`;
     return;
@@ -565,7 +676,7 @@ function renderDesk(arriving = false) {
 }
 
 const stampBtn = (act, label, disabled = false) =>
-  `<button class="stamp ${act}" data-act="${act}" ${disabled ? 'disabled' : ''} title="Sellar: ${label}">
+  `<button class="stamp ${act}" data-act="${act}" ${disabled ? 'disabled' : ''} title="${T('Sellar', 'Stamp')}: ${label}">
      <span class="handle"></span><span class="base">${label}</span></button>`;
 
 function renderActions() {
@@ -573,14 +684,15 @@ function renderActions() {
   const canCounter = d && (d.kind === 'trade' || d.kind === 'proposal') && !d.noCounter;
   $('#actions').innerHTML =
     d && (d.kind === 'trade' || d.kind === 'proposal')
-      ? `${d.kind === 'proposal' ? `<button class="btn ${pickMode ? 'active' : ''}" data-act="relocate">📍 ${pickMode ? 'Cancelar' : 'Reubicar'}</button>` : ''}
-         <button class="btn ${counterOpen ? 'active' : ''}" data-act="counter" ${canCounter ? '' : 'disabled'}>✉ ${counterOpen ? 'Cerrar' : 'Contraoferta'}</button>`
+      ? `${d.kind === 'proposal' ? `<button class="btn ${pickMode ? 'active' : ''}" data-act="relocate">📍 ${pickMode ? T('Cancelar', 'Cancel') : T('Reubicar', 'Relocate')}</button>` : ''}
+         <button class="btn ${counterOpen ? 'active' : ''}" data-act="counter" ${canCounter ? '' : 'disabled'}>✉ ${counterOpen ? T('Cerrar', 'Close') : T('Contraoferta', 'Counteroffer')}</button>`
       : '';
+  const ink = INK();
   $('#stamps').innerHTML = !d
-    ? stampBtn('approve', 'Aprobado', true) + stampBtn('reject', 'Rechazado', true)
+    ? stampBtn('approve', ink.approve, true) + stampBtn('reject', ink.reject, true)
     : d.kind === 'letter'
-      ? stampBtn('archive', 'Archivado')
-      : stampBtn('approve', 'Aprobado') + stampBtn('reject', 'Rechazado');
+      ? stampBtn('archive', ink.archive)
+      : stampBtn('approve', ink.approve) + stampBtn('reject', ink.reject);
 }
 
 function renderTools() {
@@ -596,17 +708,17 @@ function renderTools() {
       return `<div class="tray-item" style="--i:${i}; --rot:${rot}deg; --off:${off}px">${containerHTML(doc, state)}</div>`;
     })
     .join('');
-  $('#inbox').innerHTML = `<div class="tray-label">Entrada</div>
-    <div class="tray-box ${ready ? 'ready' : ''}" ${ready ? 'data-act="take" role="button" tabindex="0" title="Tomar el siguiente documento"' : ''}>
+  $('#inbox').innerHTML = `<div class="tray-label">${T('Entrada', 'Inbox')}</div>
+    <div class="tray-box ${ready ? 'ready' : ''}" ${ready ? `data-act="take" role="button" tabindex="0" title="${T('Tomar el siguiente documento', 'Take the next document')}"` : ''}>
       <div class="tray-stack">${stack}</div><div class="tray-front"></div></div>
-    <div class="tray-count">${n ? `${n} pendiente${n > 1 ? 's' : ''}` : 'Vacía'}</div>`;
+    <div class="tray-count">${n ? T(`${n} pendiente${n > 1 ? 's' : ''}`, `${n} pending`) : T('Vacía', 'Empty')}</div>`;
 
   renderActions();
 
   const sheets = Array.from({ length: Math.min(state.outbox, 5) }, (_, i) => `<i style="--i:${i}"></i>`).join('');
-  $('#outbox').innerHTML = `<div class="tray-label">Salida</div>
+  $('#outbox').innerHTML = `<div class="tray-label">${T('Salida', 'Outbox')}</div>
     <div class="tray-box out"><div class="tray-stack">${sheets}</div><div class="tray-front"></div></div>
-    <div class="tray-count">${state.outbox} despachado${state.outbox === 1 ? '' : 's'}</div>`;
+    <div class="tray-count">${T(`${state.outbox} despachado${state.outbox === 1 ? '' : 's'}`, `${state.outbox} done`)}</div>`;
 
   const endBtn = $('#end-month');
   const canEnd = !n && !d && state.phase === 'desk';
@@ -702,6 +814,7 @@ function openBank() {
 function showOptions(inGame) {
   const back = () => (inGame ? closeModal() : showSetup());
   openModal(inGame ? 'options-game' : 'options', optionsHTML(settings, inGame), (root) => {
+    root.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => changeLanguage(b.dataset.lang, () => showOptions(inGame))));
     root.addEventListener('input', (e) => {
       const key = e.target.dataset.opt;
       if (!key) return;
@@ -720,6 +833,10 @@ function showOptions(inGame) {
         if (state) renderMap();
       }
       if (e.target.closest('[data-close]')) back();
+      if (e.target.closest('[data-tutorial]')) {
+        closeModal();
+        startTutorial();
+      }
       if (e.target.closest('[data-menu]')) {
         closeModal();
         showSetup();

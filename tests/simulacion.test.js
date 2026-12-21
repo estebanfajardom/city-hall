@@ -1,16 +1,38 @@
 // Prueba de humo: juega muchas partidas tomando decisiones al azar (incluyendo créditos)
 // en todas las dificultades y duraciones, y verifica que nada explote: valores numéricos
 // válidos, partidas que terminan, estado serializable a JSON y mapas válidos.
+// También dibuja documentos, periódicos y finales en español y en inglés, y revisa que no
+// queden huecos (undefined, [object Object]) ni frases en español en la versión en inglés.
 // Ejecutar con: npm test
 import { newGame, takeNext, decide, canApprove, endMonth, startMonth, relocate, takeLoan, prepayLoan } from '../js/game.js';
 import { quoteAll, debtIndicators, usuryRate } from '../js/banking.js';
 import { schedule } from '../js/finance.js';
 import { DIFFICULTIES, DURATIONS } from '../js/data/difficulty.js';
 import { Rng } from '../js/rng.js';
+import { renderDoc, containerHTML, reportHTML, endingHTML } from '../js/views.js';
+import { bankHTML } from '../js/bankview.js';
+import { setLang } from '../js/i18n.js';
 
 const assert = (cond, msg) => {
   if (!cond) throw new Error(msg);
 };
+// Dibuja el HTML en los dos idiomas y busca huecos o texto sin traducir.
+const SPANISH = ['Asunto', 'Atentamente', 'Presupuesto', 'Contaminación', 'Aprobación', 'Si se aprueba', 'por tonelada', 'meses', 'Cuota', 'Señor', 'Señora', 'Noticias', 'Ubicación'];
+let rendered = 0;
+function checkHTML(label, make) {
+  for (const l of ['es', 'en']) {
+    setLang(l);
+    const html = make();
+    rendered++;
+    for (const bad of ['undefined', '[object Object]', 'NaN']) assert(!html.includes(bad), `${label} (${l}): aparece "${bad}"`);
+    if (l === 'en') {
+      const text = html.replace(/<[^>]+>/g, ' ');
+      for (const w of SPANISH) assert(!text.includes(w), `${label} (en): quedó en español "${w}"`);
+    }
+  }
+  setLang('es');
+}
+
 const finite = (s) => ['money', 'pop', 'approval', 'pollution', 'ibr'].every((k) => Number.isFinite(s[k]));
 
 // 1. Matemática financiera: la tabla de amortización debe saldar el crédito exacto
@@ -44,16 +66,36 @@ for (const diff of Object.keys(DIFFICULTIES)) {
       assert(terrains.has('mar') && terrains.has('rio'), `partida ${g}: mapa sin mar o sin río`);
       assert(s.map.tiles.some((t) => t.center), `partida ${g}: sin casco urbano`);
       assert(s.map.tiles.some((t) => t.mineral), `partida ${g}: sin yacimientos`);
-      for (const t of s.map.tiles.filter((t) => t.terrain === 'rio')) {
-        const riverNeighbors = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => {
-          const n = s.map.tiles.find((o) => o.x === t.x + dx && o.y === t.y + dy);
-          return n && n.terrain === 'rio';
-        }).length;
-        assert(riverNeighbors <= 2, `partida ${g}: el río se amontona en (${t.x},${t.y})`);
+      // Ríos: sin bloques de 2×2 (el viejo "anillo"), máximo una confluencia por sector,
+      // y cada tramo conectado con el mar.
+      const at = (x, y) => s.map.tiles.find((o) => o.x === x && o.y === y);
+      const riverTiles = s.map.tiles.filter((t) => t.terrain === 'rio');
+      for (const t of riverTiles) {
+        const riverNeighbors = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => at(t.x + dx, t.y + dy)?.terrain === 'rio').length;
+        assert(riverNeighbors <= 3, `partida ${g}: el río se amontona en (${t.x},${t.y})`);
+        const block = [[1, 0], [0, 1], [1, 1]].every(([dx, dy]) => at(t.x + dx, t.y + dy)?.terrain === 'rio');
+        assert(!block, `partida ${g}: bloque de río en (${t.x},${t.y})`);
       }
+      const seen = new Set();
+      const stack = s.map.tiles.filter((t) => t.terrain === 'rio' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(t.x + dx, t.y + dy)?.terrain === 'mar'));
+      stack.forEach((t) => seen.add(t));
+      while (stack.length) {
+        const t = stack.pop();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const n = at(t.x + dx, t.y + dy);
+          if (n?.terrain === 'rio' && !seen.has(n)) {
+            seen.add(n);
+            stack.push(n);
+          }
+        }
+      }
+      assert(seen.size === riverTiles.length, `partida ${g}: hay un tramo de río que no llega al mar`);
+      assert(s.map.w === 12 && s.map.tiles.length === 144, `partida ${g}: el plano no es de 12×12`);
 
+      const lookAt = g % 8 === 0; // en algunas partidas, revisar también lo que se dibuja
       let guard = 0;
       while (!s.status && guard++ < 60) {
+        if (lookAt && guard % 3 === 1) checkHTML(`partida ${g}: banco`, () => bankHTML(s, { amount: 80000, term: 24 }));
         // A veces pedir un crédito o prepagar uno
         if (r.chance(0.15)) {
           const amount = r.int(1, 30) * 10000;
@@ -76,6 +118,7 @@ for (const diff of Object.keys(DIFFICULTIES)) {
           const d = s.desk;
           docsSeen++;
           assert(d.container && d.style && d.signer, `partida ${g}: documento sin presentación (${d.kind})`);
+          if (lookAt) checkHTML(`partida ${g}: documento ${d.kind}`, () => containerHTML(d, s) + renderDoc(d, s, true));
           if (d.kind === 'proposal' && r.chance(0.15)) {
             const t = r.pick(s.map.tiles);
             relocate(s, t.x, t.y);
@@ -90,13 +133,15 @@ for (const diff of Object.keys(DIFFICULTIES)) {
           decide(s, action, payload);
           assert(finite(s), `partida ${g}: valores no finitos en el mes ${s.month}`);
         }
-        endMonth(s);
+        const report = endMonth(s);
+        if (lookAt) checkHTML(`partida ${g}: periódico del mes ${report.month}`, () => reportHTML(report, s));
         assert(finite(s), `partida ${g}: valores no finitos tras cerrar el mes ${s.month - 1}`);
         for (const l of s.loans) assert(l.balance >= 0 && Number.isFinite(l.balance), `partida ${g}: saldo de crédito inválido`);
         JSON.parse(JSON.stringify(s));
         if (!s.status) startMonth(s);
       }
       assert(s.status, `partida ${g}: no terminó`);
+      if (lookAt) checkHTML(`partida ${g}: final`, () => endingHTML(s));
       const key = `${diff}: ${s.status.win ? 'gana' : 'pierde'}`;
       outcomes[key] = (outcomes[key] || 0) + 1;
     }
@@ -104,5 +149,6 @@ for (const diff of Object.keys(DIFFICULTIES)) {
 }
 
 console.log(`${g} partidas, ${docsSeen} documentos y ${loansTaken} créditos con decisiones al azar.`);
+console.log(`${rendered} pantallas dibujadas en español e inglés sin huecos.`);
 console.log('Desenlaces:', outcomes);
 console.log('OK');

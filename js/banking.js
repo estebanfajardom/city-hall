@@ -4,6 +4,11 @@ import { BANK_TYPES } from './data/banks.js';
 import { BANK_NAMES } from './data/names.js';
 import { computeBalance } from './economy.js';
 import { monthlyRate, schedule } from './finance.js';
+import { T } from './i18n.js';
+import { money } from './format.js';
+
+// Nombre del semáforo de endeudamiento en el idioma actual
+export const lightName = (light) => T(light.toUpperCase(), { verde: 'GREEN', amarillo: 'YELLOW', rojo: 'RED' }[light] || light.toUpperCase());
 
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -58,10 +63,19 @@ export function quote(state, bank, amount, termWanted) {
   const base = { bank, type: t, available: false };
   const ind = debtIndicators(state);
   if (!t.lights.includes(ind.light)) {
-    return { ...base, reason: `Con el semáforo de endeudamiento en ${ind.light.toUpperCase()}, este banco no le presta.` };
+    return {
+      ...base,
+      reason: T(
+        `Con el semáforo de endeudamiento en ${lightName(ind.light)}, este banco no le presta.`,
+        `With the debt traffic light at ${lightName(ind.light)}, this bank won't lend to you.`,
+      ),
+    };
   }
   if (t.minApproval && state.approval < t.minApproval) {
-    return { ...base, reason: `El comité de crédito exige al menos ${t.minApproval}% de aprobación ciudadana.` };
+    return {
+      ...base,
+      reason: T(`El comité de crédito exige al menos ${t.minApproval}% de aprobación ciudadana.`, `The credit committee requires at least ${t.minApproval}% public approval.`),
+    };
   }
 
   const term = closest(t.terms, termWanted);
@@ -75,7 +89,10 @@ export function quote(state, bank, amount, termWanted) {
   if (approved < t.minAmount) {
     return {
       ...base,
-      reason: room < t.minAmount ? 'Su capacidad de endeudamiento ya no alcanza para este banco.' : `El monto mínimo es de $${t.minAmount.toLocaleString('es-CO')}.`,
+      reason:
+        room < t.minAmount
+          ? T('Su capacidad de endeudamiento ya no alcanza para este banco.', 'Your borrowing capacity is no longer enough for this bank.')
+          : T(`El monto mínimo es de ${money(t.minAmount)}.`, `The minimum amount is ${money(t.minAmount)}.`),
     };
   }
 

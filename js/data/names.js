@@ -1,5 +1,7 @@
 // Generadores de nombres aleatorios: personas, empresas, municipios, bancos, lemas.
-// Todo es ficticio.
+// Todo es ficticio. Los nombres propios quedan en español también en la versión en inglés.
+import { getLang } from '../i18n.js';
+
 const F_FIRST = ['Remedios', 'Clemencia', 'Amparo', 'Luz Marina', 'Gloria', 'Esperanza', 'Beatriz', 'Rosalba', 'Teresa', 'Marta Lucía', 'Inés', 'Carmenza', 'Natalia', 'Paola', 'Diana', 'Valentina', 'Alejandra', 'Sofía', 'Mercedes', 'Aurora'];
 const M_FIRST = ['Bernardo', 'Isaías', 'Hernando', 'Jairo', 'Rodrigo', 'Álvaro', 'Gustavo', 'Fabio', 'Orlando', 'Ignacio', 'Camilo', 'Andrés', 'Mauricio', 'Germán', 'Julián', 'Óscar', 'Wilson', 'Fernando', 'Efraín', 'Rafael'];
 const LAST = ['Oquendo', 'Quintero', 'Mejía', 'Rojas', 'Restrepo', 'Valencia', 'Arango', 'Cárdenas', 'Londoño', 'Pineda', 'Salazar', 'Zapata', 'Ospina', 'Bermúdez', 'Cifuentes', 'Ramírez', 'Galeano', 'Montoya', 'Echeverri', 'Villegas', 'Patiño', 'Toro', 'Escobar', 'Uribe', 'Sierra', 'Lozano', 'Duque', 'Henao', 'Correa', 'Velásquez'];
@@ -70,10 +72,16 @@ export const MOTTOS = [
   'Lux in tenebris',
 ];
 
-export const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MONTHS_BY_LANG = {
+  es: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+export const MONTHS = MONTHS_BY_LANG.es;
+export const monthName = (i, l = getLang()) => (MONTHS_BY_LANG[l] || MONTHS_BY_LANG.es)[((i % 12) + 12) % 12];
 
 // Fecha del juego: el mes 1 es enero del año de posesión
-export function gameDate(state, month, day = 1) {
+export function gameDate(state, month, day = 1, l = getLang()) {
   const m = month - 1;
-  return `${day} de ${MONTHS[m % 12]} de ${state.startYear + Math.floor(m / 12)}`;
+  const year = state.startYear + Math.floor(m / 12);
+  return l === 'en' ? `${monthName(m, l)} ${day}, ${year}` : `${day} de ${monthName(m, l)} de ${year}`;
 }

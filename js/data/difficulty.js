@@ -13,10 +13,14 @@
 //   electionTarget  aprobación mínima para ganar las elecciones
 //   bankruptcy      saldo de tesorería que dispara la intervención
 //   revocation      aprobación que dispara la revocatoria
+//   label, desc     { es, en }: léalos con tr() de i18n.js
 export const DIFFICULTIES = {
   facil: {
-    label: 'Tranquilo',
-    desc: 'Para conocer el despacho. Más plata, contratistas más honestos y bancos más amables.',
+    label: { es: 'Tranquilo', en: 'Relaxed' },
+    desc: {
+      es: 'Para conocer el despacho. Más plata, contratistas más honestos y bancos más amables.',
+      en: 'To get to know the office. More money, more honest contractors and friendlier banks.',
+    },
     money: 300000,
     approval: 60,
     oldLandfill: 90,
@@ -33,8 +37,11 @@ export const DIFFICULTIES = {
     revocation: 10,
   },
   normal: {
-    label: 'Normal',
-    desc: 'La experiencia pensada: hay que decidir con cabeza, pero se perdonan errores.',
+    label: { es: 'Normal', en: 'Normal' },
+    desc: {
+      es: 'La experiencia pensada: hay que decidir con cabeza, pero se perdonan errores.',
+      en: 'The intended experience: you have to think things through, but mistakes are forgiven.',
+    },
     money: 220000,
     approval: 55,
     oldLandfill: 75,
@@ -51,8 +58,11 @@ export const DIFFICULTIES = {
     revocation: 12,
   },
   dificil: {
-    label: 'Difícil',
-    desc: 'Menos plata, más mentiras, obras más caras y una ciudad que crece rápido. Hay que planear.',
+    label: { es: 'Difícil', en: 'Hard' },
+    desc: {
+      es: 'Menos plata, más mentiras, obras más caras y una ciudad que crece rápido. Hay que planear.',
+      en: 'Less money, more lies, pricier works and a fast-growing city. You need a plan.',
+    },
     money: 180000,
     approval: 52,
     oldLandfill: 70,
@@ -69,8 +79,11 @@ export const DIFFICULTIES = {
     revocation: 15,
   },
   pesadilla: {
-    label: 'Pesadilla',
-    desc: 'Arcas casi vacías, vecinos duros y bancos desconfiados. Cada firma cuenta.',
+    label: { es: 'Pesadilla', en: 'Nightmare' },
+    desc: {
+      es: 'Arcas casi vacías, vecinos duros y bancos desconfiados. Cada firma cuenta.',
+      en: 'Nearly empty coffers, tough neighbors and wary banks. Every signature counts.',
+    },
     money: 140000,
     approval: 50,
     oldLandfill: 60,
@@ -89,8 +102,8 @@ export const DIFFICULTIES = {
 };
 
 export const DURATIONS = [
-  { months: 12, label: '1 año', desc: 'Partida corta' },
-  { months: 24, label: '2 años', desc: 'Recomendada' },
-  { months: 36, label: '3 años', desc: 'Partida larga' },
-  { months: 48, label: '4 años', desc: 'Periodo constitucional completo' },
+  { months: 12, label: { es: '1 año', en: '1 year' }, desc: { es: 'Partida corta', en: 'Short game' } },
+  { months: 24, label: { es: '2 años', en: '2 years' }, desc: { es: 'Recomendada', en: 'Recommended' } },
+  { months: 36, label: { es: '3 años', en: '3 years' }, desc: { es: 'Partida larga', en: 'Long game' } },
+  { months: 48, label: { es: '4 años', en: '4 years' }, desc: { es: 'Periodo constitucional completo', en: 'Full constitutional term' } },
 ];

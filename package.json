@@ -1,6 +1,6 @@
 {
   "name": "city-hall",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Simulador de alcaldía estilo papeleo: aprueba, rechaza y negocia desde el despacho del alcalde.",

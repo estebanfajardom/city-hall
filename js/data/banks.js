@@ -27,7 +27,7 @@
 //   scandal    probabilidad mensual de escándalo de prensa mientras el crédito esté vivo
 export const BANK_TYPES = {
   fomento: {
-    kind: 'Banca de desarrollo',
+    kind: { es: 'Banca de desarrollo', en: 'Development bank' },
     spread: [-1, 1],
     capIncome: [0.7, 1.0],
     terms: [24, 36, 48, 60],
@@ -39,10 +39,10 @@ export const BANK_TYPES = {
     lights: ['verde'],
     minApproval: 35,
     minAmount: 20000,
-    pitch: 'Tasa compensada para inversión pública: la más barata del mercado, con 6 meses de gracia. Solo presta a municipios con las finanzas sanas y desembolsa al cierre del mes.',
+    pitch: { es: 'Tasa compensada para inversión pública: la más barata del mercado, con 6 meses de gracia. Solo presta a municipios con las finanzas sanas y desembolsa al cierre del mes.', en: 'Subsidized rate for public investment: the cheapest on the market, with a 6-month grace period. It only lends to towns with healthy finances and disburses at month\'s end.' },
   },
   comercial: {
-    kind: 'Banco comercial',
+    kind: { es: 'Banco comercial', en: 'Commercial bank' },
     spread: [3, 5.5],
     capIncome: [1.0, 1.4],
     terms: [12, 24, 36, 48],
@@ -54,10 +54,10 @@ export const BANK_TYPES = {
     lights: ['verde', 'amarillo'],
     yellowSurcharge: 2.5,
     minAmount: 20000,
-    pitch: 'Mucho músculo financiero y desembolso inmediato. Cobra comisión de apertura y castiga el prepago.',
+    pitch: { es: 'Mucho músculo financiero y desembolso inmediato. Cobra comisión de apertura y castiga el prepago.', en: 'Plenty of financial muscle and immediate disbursement. Charges an origination fee and penalizes prepayment.' },
   },
   regional: {
-    kind: 'Banco regional',
+    kind: { es: 'Banco regional', en: 'Regional bank' },
     spread: [2, 4],
     capIncome: [0.5, 0.8],
     terms: [12, 24, 36],
@@ -69,10 +69,10 @@ export const BANK_TYPES = {
     lights: ['verde'],
     approvalDiscount: true,
     minAmount: 15000,
-    pitch: 'Conoce la región: mejora la tasa si la alcaldía es popular y da 3 meses de gracia.',
+    pitch: { es: 'Conoce la región: mejora la tasa si la alcaldía es popular y da 3 meses de gracia.', en: 'Knows the region: improves the rate if City Hall is popular and gives 3 months of grace.' },
   },
   cooperativa: {
-    kind: 'Cooperativa financiera',
+    kind: { es: 'Cooperativa financiera', en: 'Credit union' },
     spread: [4, 6.5],
     capFixed: [60000, 100000],
     terms: [6, 12, 18, 24],
@@ -84,10 +84,10 @@ export const BANK_TYPES = {
     lights: ['verde', 'amarillo'],
     yellowSurcharge: 1.5,
     minAmount: 5000,
-    pitch: 'Sin comisiones y sin castigo por prepagar, pero presta montos pequeños y a corto plazo.',
+    pitch: { es: 'Sin comisiones y sin castigo por prepagar, pero presta montos pequeños y a corto plazo.', en: 'No fees and no prepayment penalty, but it lends small amounts for short terms.' },
   },
   tesoreria: {
-    kind: 'Crédito de tesorería',
+    kind: { es: 'Crédito de tesorería', en: 'Treasury credit line' },
     spread: [6, 9],
     capIncome: [0.2, 0.3],
     terms: [3, 6],
@@ -99,10 +99,10 @@ export const BANK_TYPES = {
     lights: ['verde', 'amarillo'],
     yellowSurcharge: 2,
     minAmount: 5000,
-    pitch: 'Para tapar huecos de caja: rápido y a máximo 6 meses. Sale caro si se usa para financiar obras.',
+    pitch: { es: 'Para tapar huecos de caja: rápido y a máximo 6 meses. Sale caro si se usa para financiar obras.', en: 'To plug cash gaps: fast and for 6 months at most. Expensive if used to fund public works.' },
   },
   financiera: {
-    kind: 'Financiera no bancaria',
+    kind: { es: 'Financiera no bancaria', en: 'Non-bank lender' },
     spread: [18, 24],
     capFixed: [60000, 120000],
     terms: [3, 6, 9, 12],
@@ -114,7 +114,7 @@ export const BANK_TYPES = {
     lights: ['verde', 'amarillo', 'rojo'],
     scandal: 0.07,
     minAmount: 5000,
-    pitch: 'Le presta aunque esté quebrado. La tasa roza la usura y, si la prensa se entera, habrá escándalo.',
+    pitch: { es: 'Le presta aunque esté quebrado. La tasa roza la usura y, si la prensa se entera, habrá escándalo.', en: 'Lends to you even when you\'re broke. The rate borders on usury and, if the press finds out, there\'ll be a scandal.' },
   },
 };
 

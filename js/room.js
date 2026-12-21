@@ -4,6 +4,7 @@
 import { crestSVG } from './crest.js';
 import { Rng } from './rng.js';
 import { esc } from './format.js';
+import { T } from './i18n.js';
 
 const W = 1600;
 const H = 260;
@@ -76,15 +77,15 @@ function flagSVG(px, colors, id, side) {
 }
 
 function doorSVG(state, wood, trim) {
-  const who = state.honorific === 'alcaldesa' ? 'DE LA ALCALDESA' : 'DEL ALCALDE';
+  const who = state.honorific === 'alcaldesa' ? T('DE LA ALCALDESA', 'OF THE MAYOR') : T('DEL ALCALDE', 'OF THE MAYOR');
   return `<g filter="url(#soft)">
     <rect x="726" y="46" width="148" height="${H - 46}" fill="${shade(trim, 18)}"/>
     <rect x="732" y="52" width="136" height="${H - 52}" fill="${shade(trim, -6)}"/>
     <rect x="742" y="62" width="116" height="${H - 62}" fill="url(#doorWood)"/>
     <rect x="755" y="74" width="90" height="72" fill="${shade(wood.b, -10)}"/>
     <rect x="759" y="78" width="82" height="64" fill="url(#frosted)"/>
-    <text x="800" y="104" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-weight="700" font-size="11.5" letter-spacing="1.6" fill="#4a3410" stroke="#c9a032" stroke-width=".25">DESPACHO</text>
-    <text x="800" y="119" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-weight="700" font-size="8.5" letter-spacing="1.2" fill="#4a3410">${who}</text>
+    <text x="800" y="104" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-weight="700" font-size="11.5" letter-spacing="1.6" fill="#4a3410" stroke="#c9a032" stroke-width=".25">${T('DESPACHO', 'OFFICE')}</text>
+    <text x="800" y="119" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-weight="700" font-size="${who.length > 12 ? 7.2 : 8.5}" letter-spacing="${who.length > 12 ? 0.5 : 1.2}" fill="#4a3410">${who}</text>
     <path d="M770,126 H830" stroke="#6b5016" stroke-width=".8"/>
     ${[756, 802]
       .map(
@@ -134,8 +135,8 @@ function lampSVG(x) {
 }
 
 function phoneSVG(x) {
-  return `<g id="phone" class="phone" role="button" tabindex="0" aria-label="Llamar al banco">
-    <title>Llamar a Hacienda: crédito público</title>
+  return `<g id="phone" class="phone" role="button" tabindex="0" aria-label="${T('Llamar al banco', 'Call the bank')}">
+    <title>${T('Llamar a Hacienda: crédito público', 'Call the Treasury: public credit')}</title>
     <rect x="${x - 70}" y="${H - 70}" width="140" height="70" fill="transparent"/>
     <path d="M${x - 46},${H - 2} L${x - 34},${H - 40} H${x + 34} L${x + 46},${H - 2} Z" fill="#1a1715"/>
     <path d="M${x - 34},${H - 40} H${x + 34}" stroke="#4a443d" stroke-width="2"/>
@@ -143,7 +144,7 @@ function phoneSVG(x) {
     <circle cx="${x}" cy="${H - 20}" r="4" fill="#2a2522"/>
     <path d="M${x - 52},${H - 44} Q${x - 50},${H - 58} ${x - 30},${H - 56} L${x + 30},${H - 56} Q${x + 50},${H - 58} ${x + 52},${H - 44} L${x + 40},${H - 42} Q${x},${H - 50} ${x - 40},${H - 42} Z" fill="#0f0d0c"/>
     <rect x="${x + 50}" y="${H - 26}" width="26" height="20" fill="#f3ecda" transform="rotate(-8 ${x + 63} ${H - 16})"/>
-    <text x="${x + 63}" y="${H - 14}" text-anchor="middle" font-family="Caveat, cursive" font-size="8" fill="#24477a" transform="rotate(-8 ${x + 63} ${H - 16})">Bancos</text>
+    <text x="${x + 63}" y="${H - 14}" text-anchor="middle" font-family="Caveat, cursive" font-size="8" fill="#24477a" transform="rotate(-8 ${x + 63} ${H - 16})">${T('Bancos', 'Banks')}</text>
   </g>`;
 }
 
@@ -196,7 +197,7 @@ export function roomSVG(state) {
   <rect width="${W}" height="${H}" fill="url(#warm)"/>
   ${lampSVG(96)}
   ${phoneSVG(1510)}
-  <title>Despacho de la Alcaldía de ${esc(state.cityName)}</title>
+  <title>${T(`Despacho de la Alcaldía de ${esc(state.cityName)}`, `Mayor's office, ${esc(state.cityName)}`)}</title>
 </svg>`;
 }
 

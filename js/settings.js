@@ -8,6 +8,8 @@ export const DEFAULT_SETTINGS = {
   sfxVolume: 0.8,
   textScale: 1, // 0.9 | 1 | 1.15 | 1.3
   reduceMotion: false,
+  tutorialDone: false, // ya hizo (o saltó) el recorrido guiado alguna vez
+  lang: null, // 'es' | 'en'; null = todavía no eligió (se toma el idioma del navegador)
 };
 
 export function loadSettings() {

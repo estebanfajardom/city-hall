@@ -1,10 +1,17 @@
-// Utilidades de formato compartidas (sin DOM).
-const nf = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
+// Utilidades de formato compartidas (sin DOM). Los números siguen el idioma del juego,
+// salvo que se pase el idioma explícito (textos bilingües generados con bi()).
+import { getLang } from './i18n.js';
 
-export const num = (n) => nf.format(n);
-export const money = (n) => `${n < 0 ? '-' : ''}$${nf.format(Math.abs(Math.round(n)))}`;
-export const signedMoney = (n) => `${n > 0 ? '+' : ''}${money(n)}`;
-export const signed = (n) => `${n > 0 ? '+' : ''}${nf.format(n)}`;
+const NF = {
+  es: new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 }),
+  en: new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }),
+};
+const nf = (l) => NF[l || getLang()] || NF.es;
+
+export const num = (n, l) => nf(l).format(n);
+export const money = (n, l) => `${n < 0 ? '-' : ''}$${nf(l).format(Math.abs(Math.round(n)))}`;
+export const signedMoney = (n, l) => `${n > 0 ? '+' : ''}${money(n, l)}`;
+export const signed = (n, l) => `${n > 0 ? '+' : ''}${nf(l).format(n)}`;
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);

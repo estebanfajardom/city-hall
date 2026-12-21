@@ -1,5 +1,6 @@
 // Reglas del juego: crear partida, tomar documentos, decidir, créditos, cerrar el mes.
 // Sin DOM: la interfaz (ui.js) solo llama estas funciones y redibuja.
+// Los mensajes que devuelven (toasts) salen en el idioma actual con T().
 import { Rng } from './rng.js';
 import { generateMap, tileAt, sectorName, isBuildable } from './map.js';
 import { BUILDINGS, evaluateSite } from './data/buildings.js';
@@ -14,6 +15,7 @@ import { generateMonthDocs, scheduleTradeReply, scheduleContractorReply } from '
 import { generateBanks, quote } from './banking.js';
 import { monthlyRate } from './finance.js';
 import { money } from './format.js';
+import { T, tr } from './i18n.js';
 
 export const SAVE_VERSION = 2;
 
@@ -146,27 +148,32 @@ export function takeNext(state) {
 export function canApprove(state, doc) {
   if (doc.kind === 'proposal') {
     const t = tileAt(state.map, doc.x, doc.y);
-    if (t.building) return { ok: false, msg: `El sector ${sectorName(doc.x, doc.y)} ya está ocupado. Reubique la obra o recházela.` };
-    if (state.money < doc.cost) return { ok: false, msg: 'La Tesorería no tiene fondos para este presupuesto. ¿Y si llama al banco?' };
+    const where = sectorName(doc.x, doc.y);
+    if (t.building) {
+      return { ok: false, msg: T(`El sector ${where} ya está ocupado. Reubique la obra o recházela.`, `Sector ${where} is already taken. Relocate the project or reject it.`) };
+    }
+    if (state.money < doc.cost) {
+      return { ok: false, msg: T('La Tesorería no tiene fondos para este presupuesto. ¿Y si llama al banco?', "The Treasury can't cover this budget. How about calling the bank?") };
+    }
   }
   if (doc.kind === 'policy') {
     const cost = -(POLICIES[doc.policy].approve.money || 0);
-    if (cost > 0 && state.money < cost) return { ok: false, msg: 'La Tesorería no tiene fondos para esto.' };
+    if (cost > 0 && state.money < cost) return { ok: false, msg: T('La Tesorería no tiene fondos para esto.', "The Treasury can't afford this.") };
   }
   return { ok: true };
 }
 
 export function relocate(state, x, y) {
   const doc = state.desk;
-  if (!doc || doc.kind !== 'proposal') return { ok: false, msg: 'No hay una licencia de construcción sobre el escritorio.' };
+  if (!doc || doc.kind !== 'proposal') return { ok: false, msg: T('No hay una licencia de construcción sobre el escritorio.', 'There is no building permit on the desk.') };
   const t = tileAt(state.map, x, y);
-  if (!isBuildable(t)) return { ok: false, msg: 'Ese sector no está disponible para construir.' };
-  if (x === doc.x && y === doc.y) return { ok: false, msg: 'Es la misma ubicación.' };
-  let msg = `Obra reubicada en ${sectorName(x, y)}.`;
+  if (!isBuildable(t)) return { ok: false, msg: T('Ese sector no está disponible para construir.', "That sector isn't available for building.") };
+  if (x === doc.x && y === doc.y) return { ok: false, msg: T('Es la misma ubicación.', "That's the same location.") };
+  let msg = T(`Obra reubicada en ${sectorName(x, y)}.`, `Project relocated to ${sectorName(x, y)}.`);
   if (!doc.relocated) {
     doc.cost = Math.round((doc.cost * 1.1) / 1000) * 1000;
     doc.floor = Math.round((doc.floor * 1.1) / 1000) * 1000;
-    msg += ' Sobrecosto por rediseño: 10%.';
+    msg += T(' Sobrecosto por rediseño: 10%.', ' Redesign surcharge: 10%.');
   }
   doc.x = x;
   doc.y = y;
@@ -200,11 +207,14 @@ const HANDLERS = {
         floodRisk: res.floodRisk,
         notes: res.notes,
       });
-      return { text: `Licencia otorgada: ${def.name} en ${where}. Se giraron ${money(doc.cost)}.`, tone: 'good' };
+      return {
+        text: T(`Licencia otorgada: ${tr(def.name)} en ${where}. Se giraron ${money(doc.cost)}.`, `Permit granted: ${tr(def.name)} in ${where}. ${money(doc.cost)} paid out.`),
+        tone: 'good',
+      };
     }
     if (action === 'counter') {
       scheduleContractorReply(state, doc, payload.price, rng);
-      return { text: `Contraoferta enviada a ${doc.from}. Responderá el próximo mes.` };
+      return { text: T(`Contraoferta enviada a ${tr(doc.from)}. Responderá el próximo mes.`, `Counteroffer sent to ${tr(doc.from)}. They'll reply next month.`) };
     }
     return null;
   },
@@ -214,11 +224,11 @@ const HANDLERS = {
     if (action === 'approve') {
       createContract(state, { city: doc.city, kind: doc.tradeKind, amount: doc.amount, price: doc.price, months: doc.months });
       state.relations[doc.city] = clamp(state.relations[doc.city] + 3, 0, 100);
-      return { text: `Convenio firmado con ${city.name}.`, tone: 'good' };
+      return { text: T(`Convenio firmado con ${city.name}.`, `Agreement signed with ${city.name}.`), tone: 'good' };
     }
     if (action === 'counter') {
       scheduleTradeReply(state, doc, payload.price, rng);
-      return { text: `Contraoferta enviada a ${city.name}. Responderán el próximo mes.` };
+      return { text: T(`Contraoferta enviada a ${city.name}. Responderán el próximo mes.`, `Counteroffer sent to ${city.name}. They'll reply next month.`) };
     }
     state.relations[doc.city] = clamp(state.relations[doc.city] - 2, 0, 100);
     return null;
@@ -233,7 +243,7 @@ const HANDLERS = {
   letter(state, doc) {
     if (doc.contract) createContract(state, doc.contract);
     if (doc.effects) applyEffects(state, doc.effects);
-    return doc.contract ? { text: 'Convenio registrado en el archivo.', tone: 'good' } : null;
+    return doc.contract ? { text: T('Convenio registrado en el archivo.', 'Agreement filed in the archive.'), tone: 'good' } : null;
   },
 };
 
@@ -248,7 +258,7 @@ export function decide(state, action, payload = {}) {
 }
 
 export function endMonth(state) {
-  if (state.desk || state.inbox.length) throw new Error('Quedan documentos sin despachar');
+  if (state.desk || state.inbox.length) throw new Error('Quedan documentos sin despachar / Documents still pending');
   const report = withRng(state, (r) => simulateMonth(state, r));
   state.lastReport = report;
   state.phase = 'report';
@@ -260,9 +270,9 @@ export function endMonth(state) {
 // ---------------------------------------------------------------------------
 export function takeLoan(state, bankId, amount, term) {
   const bank = state.banks.find((b) => b.id === bankId);
-  if (!bank) return { ok: false, msg: 'Ese banco no existe.' };
+  if (!bank) return { ok: false, msg: T('Ese banco no existe.', "That bank doesn't exist.") };
   const q = quote(state, bank, amount, term);
-  if (!q.available) return { ok: false, msg: q.reason };
+  if (!q.available) return { ok: false, msg: tr(q.reason) };
   const t = BANK_TYPES[bank.type];
   const loan = {
     id: `L${state.month}-${state.loans.length}-${bankId}`,
@@ -288,9 +298,13 @@ export function takeLoan(state, bankId, amount, term) {
   state.loans.push(loan);
   if (loan.status === 'active') {
     state.money += q.net;
-    return { ok: true, msg: `${bank.name} desembolsó ${money(q.net)}. Primera cuota al cierre del mes.`, loan };
+    return { ok: true, msg: T(`${bank.name} desembolsó ${money(q.net)}. Primera cuota al cierre del mes.`, `${bank.name} disbursed ${money(q.net)}. First payment at month's end.`), loan };
   }
-  return { ok: true, msg: `Crédito aprobado con ${bank.name}. El desembolso de ${money(q.net)} llega al cierre del mes.`, loan };
+  return {
+    ok: true,
+    msg: T(`Crédito aprobado con ${bank.name}. El desembolso de ${money(q.net)} llega al cierre del mes.`, `Loan approved with ${bank.name}. The ${money(q.net)} disbursement arrives at month's end.`),
+    loan,
+  };
 }
 
 export function prepayCost(loan) {
@@ -299,11 +313,11 @@ export function prepayCost(loan) {
 
 export function prepayLoan(state, loanId) {
   const loan = state.loans.find((l) => l.id === loanId);
-  if (!loan) return { ok: false, msg: 'Ese crédito no existe.' };
-  if (loan.status !== 'active') return { ok: false, msg: 'Ese crédito todavía no ha sido desembolsado.' };
+  if (!loan) return { ok: false, msg: T('Ese crédito no existe.', "That loan doesn't exist.") };
+  if (loan.status !== 'active') return { ok: false, msg: T('Ese crédito todavía no ha sido desembolsado.', "That loan hasn't been disbursed yet.") };
   const cost = prepayCost(loan);
-  if (state.money < cost) return { ok: false, msg: `Para cancelar este crédito necesita ${money(cost)} en caja.` };
+  if (state.money < cost) return { ok: false, msg: T(`Para cancelar este crédito necesita ${money(cost)} en caja.`, `To pay off this loan you need ${money(cost)} in cash.`) };
   state.money -= cost;
   state.loans = state.loans.filter((l) => l !== loan);
-  return { ok: true, msg: `Crédito con ${loan.bankName} cancelado. Se pagaron ${money(cost)}.` };
+  return { ok: true, msg: T(`Crédito con ${loan.bankName} cancelado. Se pagaron ${money(cost)}.`, `Loan with ${loan.bankName} paid off. ${money(cost)} paid.`) };
 }

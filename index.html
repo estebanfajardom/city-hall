@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="City Hall: usted es el alcalde. Firme, rechace y negocie los documentos que llegan a su escritorio, pida créditos y sobreviva al periodo.">
+  <meta name="description" content="City Hall: usted es el alcalde. Firme, rechace y negocie los documentos que llegan a su escritorio, pida créditos y sobreviva al periodo. / You are the mayor: sign, reject and negotiate the documents on your desk.">
   <meta name="theme-color" content="#2a1a10">
   <title>City Hall — Despacho del Alcalde</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%232a1a10'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23c9a032' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Georgia' font-size='26' fill='%23c9a032'%3E%E2%9A%96%3C/text%3E%3C/svg%3E">
@@ -24,20 +24,20 @@
   </svg>
 
   <div id="office">
-    <div id="room" aria-label="Despacho"></div>
+    <div id="room" data-i18n-label="Despacho|Office"></div>
     <header id="ledger"></header>
 
     <main id="desk">
       <section id="board">
         <div class="map-paper">
-          <button class="map-close" data-close-map aria-label="Cerrar plano">✕</button>
+          <button class="map-close" data-close-map data-i18n-label="Cerrar plano|Close map">✕</button>
           <div class="pin"></div>
-          <h3 class="map-title" id="map-title">Plano del municipio</h3>
+          <h3 class="map-title" id="map-title"></h3>
           <canvas id="map" width="400" height="400"></canvas>
           <div id="map-info" class="map-info"></div>
         </div>
         <div class="contracts-card">
-          <h4>Convenios, medidas y créditos</h4>
+          <h4 data-i18n="Convenios, medidas y créditos|Agreements, measures and loans">Convenios, medidas y créditos</h4>
           <ul id="contracts"></ul>
         </div>
       </section>
@@ -54,15 +54,16 @@
       </aside>
 
       <div id="nameplate" class="nameplate"></div>
-      <button id="end-month" class="btn-sign" disabled>Firmar cierre del mes</button>
+      <button id="end-month" class="btn-sign" disabled data-i18n="Firmar cierre del mes|Sign the month-end close">Firmar cierre del mes</button>
     </main>
   </div>
 
   <div id="fly-layer" aria-hidden="true"></div>
   <div id="modal" class="modal hidden"></div>
   <div id="toasts" role="status" aria-live="polite"></div>
+  <div id="credit" class="credit corner-credit" aria-hidden="true"></div>
 
-  <noscript>Este juego necesita JavaScript.</noscript>
+  <noscript>Este juego necesita JavaScript. / This game needs JavaScript.</noscript>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

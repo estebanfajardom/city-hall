@@ -1,6 +1,7 @@
 // Heráldica procedural: escudos municipales, banderas, logos de empresas y sellos húmedos.
 // Todo se genera como SVG en texto (sin imágenes). Las "specs" son objetos planos que se
 // guardan en el estado para que el escudo sea el mismo durante toda la partida.
+import { T } from './i18n.js';
 
 // Esmaltes heráldicos: metales y colores. Regla clásica: metal sobre color o color sobre metal.
 const METALS = { oro: '#c9a032', plata: '#e9e4d6' };
@@ -264,6 +265,6 @@ export function sealSVG(text, color = '#4b3a8c', size = 110) {
     <circle cx="60" cy="60" r="31" stroke-width="1.2"/></g>
     <text font-family="Georgia, serif" font-size="9.5" font-weight="700" fill="${color}" letter-spacing="1.2">
       <textPath href="#${id}">${text.toUpperCase()} ★ </textPath></text>
-    <text x="60" y="58" text-anchor="middle" font-family="Georgia, serif" font-size="10" font-weight="700" fill="${color}">DESPACHO</text>
+    <text x="60" y="58" text-anchor="middle" font-family="Georgia, serif" font-size="10" font-weight="700" fill="${color}">${T('DESPACHO', 'OFFICE')}</text>
     <text x="60" y="71" text-anchor="middle" font-family="Georgia, serif" font-size="8" fill="${color}">★ ★ ★</text></svg>`;
 }

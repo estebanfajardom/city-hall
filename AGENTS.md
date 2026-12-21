@@ -37,6 +37,8 @@ Pilares que pidió el dueño:
 7. **Todo lo que pueda ser aleatorio, aleatorio**: no debe haber dos partidas iguales.
 8. Música y sonidos (sin derechos de autor) que cambian con el estado de la partida.
 9. Opciones: música on/off, tamaño de letra; adaptado a celular.
+10. **Bilingüe**: todo el juego en español o en inglés, a elección del jugador (v0.3).
+11. Versión y crédito "Creado por Esteban Fajardo" visibles en una esquina.
 
 Toque "Papers, Please": los contratistas pueden **mentir** en el estudio de suelos; el jugador debe
 cruzar el documento con el plano. Cada contratista tiene una honestidad oculta y reaparece durante la
@@ -67,6 +69,8 @@ index.html             Escena: #room (pared), #ledger, #desk (plano, carpeta de 
 css/fonts.css          @font-face de las fuentes locales
 css/style.css          Todo el estilo, en rem (escala con --text-scale); media queries ≤1200 y ≤900 px
 js/main.js             Punto de entrada: boot()
+js/i18n.js             Idioma (es/en): T(), tr(), bi(), pick(), setLang(); ver sección 6 "Idiomas"
+js/version.js          VERSION y AUTHOR (se muestran en la esquina y en inicio/opciones/final)
 js/ui.js               Interfaz: eventos, render, animaciones (WAAPI), modales, música según estrés
 js/views.js            Plantillas: documentos, contenedores, periódico, inicio, opciones, final, placa
 js/bankview.js         Ventana "Oficina de Crédito Público" (comparador de créditos)
@@ -78,13 +82,14 @@ js/economy.js          computeBalance, simulateMonth, applyEffects, checkEnd, TU
 js/documents.js        Documentos del mes, su presentación (dress) y respuestas a contraofertas
 js/banking.js          Bancos de la partida, semáforo de endeudamiento, cotizaciones
 js/finance.js          Matemática financiera: tasa mensual, cuota francesa/alemana, tabla
-js/map.js              Generación procedural del plano + dibujo en canvas + siteContext
+js/map.js              Generación procedural del plano (12×12) + dibujo en canvas + siteContext
 js/rng.js              RNG con semilla (mulberry32)
-js/format.js           Formato es-CO, escape HTML
+js/format.js           Números es-CO o en-US según el idioma, escape HTML
 js/save.js             Partida en localStorage (clave city-hall.save.v2, version 2)
 js/settings.js         Preferencias en localStorage (clave city-hall.settings.v1)
 js/audio.js            AudioContext compartido: bus de música (con reverb) y de efectos
 js/music.js            Música generativa (Web Audio) con 3 estados de ánimo
+js/tutorial.js         Recorrido guiado (foco + nota de la secretaria), avance en state.tutorial
 js/sfx.js              Efectos sintetizados (sello, papel, sobre, carpeta, teléfono, monedas...)
 js/data/buildings.js   Catálogo de obras y evaluateSite()
 js/data/cities.js      Arquetipos de vecinos (NEIGHBOR_TYPES) y tipos de convenio (TRADE_KINDS)
@@ -98,7 +103,7 @@ tests/simulacion.test.js
 ```
 
 Regla de capas: `game.js`, `economy.js`, `documents.js`, `banking.js`, `finance.js`, `rng.js`,
-`format.js`, `js/data/*` y la generación de `map.js` **no tocan el DOM** (corren en Node). Las
+`format.js`, `i18n.js`, `js/data/*` y la generación de `map.js` **no tocan el DOM** (corren en Node). Las
 plantillas (`views.js`, `bankview.js`, `room.js`, `crest.js`) devuelven strings; el DOM solo se toca en
 `ui.js`, `drawMap`, `audio.js`, `music.js`, `sfx.js`.
 
@@ -113,7 +118,9 @@ cityName, honorific('alcalde'|'alcaldesa'), difficulty, rules{...copia de DIFFIC
 month, maxMonths(12|24|36|48), startYear(2026–2034, para las fechas de los documentos)
 phase: 'desk' | 'report'
 money, pop, approval, pollution, taxRate, expenses, oldLandfill, baseEnergy
-map { w, h, tiles[] }           tile: { x, y, terrain, mineral, center, building, underConstruction }
+map { w, h, tiles[] }           12×12. tile: { x, y, terrain, mineral, center, building, underConstruction,
+                                inflow? } (inflow = río que entra por el borde). Partidas viejas de
+                                8×8 se siguen dibujando bien (todo usa map.w/map.h).
 crest, flag[], deptFlag[]       escudo y banderas del municipio (sorteados según la geografía)
 decor { wall, wood, leather }   colores del despacho (sorteados)
 music { seed }                  tonalidad y patrones de la música
@@ -127,7 +134,14 @@ loans[]                         { id, bankId, bankName, type, principal, balance
                                   status 'active'|'pending', takenMonth }
 buildings[], pending[], contracts[], modifiers[], relations{}
 inbox[], desk, outbox, mail[], folio, recentPolicies[], history[], lastReport, status
+tutorial { step } | null
 ```
+
+**Textos guardados en dos idiomas**: todo texto que el juego genera y queda en el estado (cartas,
+notas, remitentes, cargos de quien firma, noticias del periódico, rubros de la tesorería, títulos y
+textos del final, notas de obra, etiquetas de modificadores) se guarda como `{ es, en }` y se lee con
+`tr()`. Así, cambiar de idioma a mitad de partida traduce también lo ya generado. Los strings sueltos
+de partidas viejas siguen funcionando (`tr()` los devuelve tal cual).
 
 Los datos (obras, decretos, tipos de banco) **no** se guardan en el estado: se referencian por id.
 
@@ -141,10 +155,19 @@ Los datos (obras, decretos, tipos de banco) **no** se guardan en el estado: se r
   impuesto por habitante, crecimiento, meta de aprobación al final, umbral de quiebra y de revocatoria.
   En las difíciles la ciudad crece más rápido (más presión de basura/energía): hay que planear.
 
-### Plano (map.js)
-- 8×8, columnas A–H, filas 1–8 (sector "C4"). Mar al oriente, cordillera al occidente, río O→E en
-  escalera con dirección única (`vdir`), vegas fértiles o humedales en las orillas, bosques,
-  yacimientos (◆), casco urbano de 2 sectores. El test verifica que el río no forme "anillos".
+### Plano (map.js) — v0.3
+- **12×12**, columnas A–L, filas 1–12 (sector "C4"). Cada partida cambia de verdad:
+  - Mar en un lado (60%) o en una esquina (40%), con costa ondulada (ruido), bahía o península, y a
+    veces una isla. Bolsillos de agua sin salida se vuelven humedal.
+  - Relieve = ruido fractal (value noise) + distancia al mar (BFS) + a veces una cordillera. El 7–15%
+    más alto es montaña y el siguiente 10–18% colinas (por cuantiles, así siempre hay de todo).
+  - 1 o 2 ríos que nacen en el interior o entran por un borde (`tile.inflow`) y bajan hacia el mar
+    por el campo de distancia; pueden confluir. Restricciones: nunca un bloque de 2×2 de agua, máximo
+    3 vecinos de río, todo río conectado al mar; si un intento falla se reintenta (hasta 24).
+  - Orillas: humedal o vega fértil; manglar costero; bosques por humedad; vegas extra; 3–5 yacimientos
+    en montaña/colina; casco urbano de 2–4 sectores planos junto al río o la costa.
+- Dibujo: cada sector se dibuja en unidades locales (B = 46) y se escala al tamaño real del canvas.
+- El test exige mar, río, casco, yacimientos, 144 sectores y las restricciones de los ríos.
 
 ### Obras (data/buildings.js)
 16 obras con `monthly`, `onBuild`, `allowed` (terrenos) y `rules` (mult/add/fail/tone/note según el
@@ -213,13 +236,43 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   cada ciclo, con histéresis. El audio arranca con el primer toque (política de los navegadores).
 - Celular (≤900 px): una columna, barra inferior con bandeja, botones y sellos; los sellos y el
   cierre de mes se muestran solo cuando sirven; el plano se abre como hoja encima (🗺).
-- Todo el texto en español, tratando al jugador de "usted".
+- Recorrido guiado (tutorial.js): 13 pasos; ilumina cada parte (libreta, plano, bandeja, escritorio,
+  sellos, salida, estudio de suelos, negociar, teléfono, opciones, cierre) con una nota firmada por la
+  secretaria. Los pasos de acción esperan a que el jugador tome un sobre o selle; los que no aplican
+  se saltan (p. ej. "Negociar" si el documento no es licencia/convenio). Se ofrece al crear partida
+  (activado mientras `settings.tutorialDone` sea falso) y se repite desde Opciones. El avance se
+  guarda en `state.tutorial = { step }` (null = terminado).
+- Todo el texto del juego en español, tratando al jugador de "usted" (en el chat con el dueño, en
+  cambio, se le trata de vos/tú). En inglés: "Mr. Mayor" / "Madam Mayor".
+- Esquina inferior izquierda (escritorio, no en celular): `v0.3.0 · Creado por Esteban Fajardo`; la
+  misma línea aparece al pie de la pantalla de inicio, de Opciones y del final.
+
+### Idiomas (i18n.js) — v0.3
+- Selector **Español / English** en la pantalla de inicio (arriba a la izquierda) y en Opciones.
+  Se guarda en `settings.lang`; la primera vez se toma del navegador (`es*` → español, otro → inglés).
+- Sin diccionarios de claves: la traducción vive junto al texto.
+  - `T('es', 'en')` → texto de interfaz en el idioma actual (plantillas, toasts, mensajes de game.js).
+  - `tr(v)` → si `v` es `{ es, en }` devuelve el del idioma actual; si es string, lo devuelve igual.
+  - `bi((l) => ...)` → crea `{ es, en }` para textos que se guardan en la partida; `pick(l, es, en)`
+    y `money(n, l)` dentro de esa función usan el idioma `l`.
+  - Datos (`js/data/*`): nombres, descripciones, pistas, notas de reglas, decretos, bancos, terrenos,
+    dificultades y duraciones son `{ es, en }`. `TRADE_KINDS.text/short` y `relationLabel` reciben el
+    idioma como último parámetro (por defecto el actual). `gameDate()` da "6 de enero de 2033" o
+    "January 6, 2033".
+- Textos fijos de index.html: atributos `data-i18n="es|en"` y `data-i18n-label="es|en"`.
+- Al cambiar el idioma en caliente (`changeLanguage` en ui.js) se redibuja todo: pared, escritorio,
+  modal abierto y la nota del recorrido (`refreshTutorial`). En el inicio no se pierde lo ya llenado.
+- **No se traducen** los nombres propios: personas, municipios, empresas, bancos, barrios y veredas,
+  ni los lemas en latín de los escudos. Tampoco "IBR" (es el nombre del indicador colombiano).
+- Al agregar contenido: todo texto nuevo debe tener su versión en inglés. El test lo vigila.
 
 ## 7. Balance medido
 
 - `npm test`: 25 partidas × 4 dificultades × 4 duraciones con decisiones y créditos al azar; verifica
   amortización (francés/alemán con y sin gracia), que ninguna tasa supere la usura, semáforo válido,
-  presentación de documentos, mapa válido y serialización JSON.
+  presentación de documentos, mapa válido y serialización JSON. Además, en 1 de cada 8 partidas dibuja
+  cada documento, sobre, banco, periódico y final **en los dos idiomas** (~12.000 pantallas) y falla si
+  aparece `undefined`, `[object Object]`, `NaN` o una palabra típica del español en la versión inglesa.
 - Bot sensato (24 meses, sin/con créditos): Tranquilo 79%/79%, Normal 37%/42%, Difícil 16%/19%,
   Pesadilla 1%/3%. Al azar: Tranquilo ~30%, Normal ~1%, Difícil ~1–2%, Pesadilla 0%.
 - Una persona que negocie, reubique y lea a los contratistas debería ganar bastante más.
@@ -227,10 +280,12 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
 ## 8. Cómo revisar la interfaz sin pedir pantallazos
 
 1. Servir la carpeta: `python -m http.server 5199 --bind 127.0.0.1`.
-2. Página temporal (p. ej. `_preview.html` = index.html + un script que pone en localStorage
-   `city-hall.settings.v1 = {reduceMotion:true, music:false, sfx:false}`, borra la partida y simula
-   clics: `.setup-form` → requestSubmit, `[data-act="take"]`, `[data-act="approve"]`,
-   `[data-open="bank"]`, `#end-month`...). Agregar `*{animation:none!important;transition:none!important}`.
+2. Página temporal `_preview.html` en la raíz: un módulo que importa `js/game.js`, pone en
+   localStorage `city-hall.settings.v1 = {lang:'en'|'es', reduceMotion:true, music:false, sfx:false,
+   tutorialDone:true}`, crea una partida con `newGame({seed})`, le pone un documento en `desk` (o
+   cierra el mes para ver el periódico) y la guarda en `city-hall.save.v2`; luego carga `index.html` en
+   un iframe a pantalla completa y simula clics (`[data-continue]`, `[data-open="bank"]`,
+   `[data-lang="en"]`...). Parámetros por query string para no editar la página en cada captura.
 3. Captura: `chrome --headless=new --disable-gpu --hide-scrollbars --window-size=1500,920
    --virtual-time-budget=25000 --screenshot=salida.png URL`.
    **Celular**: Chrome headless no baja de ~500 px de ancho; meter la página en un `<iframe>` de
@@ -245,11 +300,11 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
 3. Nombre: empezó como "Decreto"; el dueño lo cambió a **City Hall** (carpeta `city-hall`).
 4. Contenido data-driven en `js/data/`.
 5. Lógica sin DOM + test de simulación en Node.
-6. Mapa 8×8 con geografía por regiones (cordillera O, mar E, río O→E).
+6. Mapa 8×8 con geografía por regiones (cordillera O, mar E, río O→E). Reemplazado en la 21.
 7. Los contratistas mienten en el estudio de suelos.
 8. Respuestas a contraofertas al mes siguiente, con precios límite ocultos.
 9. Vertedero viejo que se llena + demanda de energía creciente = presión desde el mes 1.
-10. Río en escalera con dirección única.
+10. Río en escalera con dirección única. Reemplazado en la 21.
 11. AGENTS.md es la fuente única de contexto; CLAUDE.md lo importa.
 12. (v0.2) Selector de duración y de dificultad; las reglas de la dificultad se copian en `state.rules`.
 13. (v0.2) Créditos inspirados en la banca colombiana real (IBR, E.A., usura, Ley 358, Findeter,
@@ -262,12 +317,29 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
 17. (v0.2) Contratistas y vecinos recurrentes con identidad propia (logo, escudo, alcalde/alcaldesa).
 18. (v0.2) Tamaño de letra con `--text-scale` (todo en rem); preferencias separadas de la partida.
 19. (v0.2) Guardado v2 incompatible con v1 (las partidas v1 se ignoran).
+20. (v0.3) Recorrido guiado dentro del juego en vez de solo la carta de bienvenida; la carta se
+    mantiene como referencia escrita.
+21. (v0.3) Plano 12×12 con generación por ruido + distancia al mar (el dueño notó que los mapas 8×8
+    salían muy parecidos): mar en cualquier lado o esquina, 1–2 ríos con reintentos, cuantiles para
+    garantizar montañas/colinas/bosques. Las partidas guardadas en 8×8 siguen funcionando.
+22. (v0.3) Juego completo en español e inglés. Traducción junto al texto (`T`, `tr`, `bi`) en vez de
+    archivos de claves, para que agregar contenido sea copiar una entrada y escribir las dos versiones.
+    Los textos generados se guardan en ambos idiomas para poder cambiar de idioma en cualquier momento.
+23. (v0.3) Versión visible (`js/version.js`, también en package.json) y crédito "Creado por Esteban
+    Fajardo" en una esquina.
 
 ## 10. Estado actual y próximos pasos
 
 - Versión 0.2: todo lo anterior implementado, `npm test` OK, revisado con capturas (escritorio 1500×920
   y celular 390×844) y una partida automatizada en Chrome sin errores de JS.
-- Pendiente: que el dueño lo juegue y opine; subirlo a GitHub y Vercel; botón de donaciones.
+- Versión 0.3 (2026-12-20): recorrido guiado, mapa 12×12 más variado, juego bilingüe es/en con
+  selector, versión y crédito en la esquina. `npm test` OK y revisado con capturas en los dos idiomas
+  (inicio, escritorio, carta con recorrido, banco, periódico, opciones, cambio de idioma en caliente,
+  celular y plano en celular). Al subir de versión: cambiar `js/version.js` y `package.json`.
+- Publicado: repo `github.com/estebanfajardom/city-hall` (rama `main`) conectado a Vercel (preset
+  "Other", sin build; cada push a `main` despliega solo).
+- Pendiente: feedback del dueño y de quienes lo prueben (también en celular); dominio propio si gusta;
+  botón de donaciones.
 - Ideas: sobornos (sobres con plata) y escándalos, asesores con opiniones contradictorias, clima por
   temporada, más vecinos y convenios (agua, alimentos, turismo), ilustraciones propias de las obras en
   lugar de emojis, reloj por día (presión de tiempo), pantalla de estadísticas al final.
