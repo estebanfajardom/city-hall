@@ -71,6 +71,7 @@ css/style.css          Todo el estilo, en rem (escala con --text-scale); media q
 js/main.js             Punto de entrada: boot()
 js/i18n.js             Idioma (es/en): T(), tr(), bi(), pick(), setLang(); ver sección 6 "Idiomas"
 js/version.js          VERSION y AUTHOR (se muestran en la esquina y en inicio/opciones/final)
+js/analytics.js        track(): eventos a Google Analytics (no hace nada sin gtag); endCause()
 js/ui.js               Interfaz: eventos, render, animaciones (WAAPI), modales, música según estrés
 js/views.js            Plantillas: documentos, contenedores, periódico, inicio, opciones, final, placa
 js/bankview.js         Ventana "Oficina de Crédito Público" (comparador de créditos)
@@ -343,6 +344,8 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
     Los textos generados se guardan en ambos idiomas para poder cambiar de idioma en cualquier momento.
 23. (v0.3) Versión visible (`js/version.js`, también en package.json) y crédito "Creado por Esteban
     Fajardo" en una esquina.
+24. Analítica: Vercel Web Analytics + Google Analytics 4 con eventos del juego, anónimos, con una nota
+    sencilla en inicio y Opciones en vez de banner de cookies.
 
 ## 10. Estado actual y próximos pasos
 
@@ -354,8 +357,17 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   celular y plano en celular). Al subir de versión: cambiar `js/version.js` y `package.json`.
 - Publicado: repo `github.com/estebanfajardom/city-hall` (rama `main`) conectado a Vercel (preset
   "Other", sin build; cada push a `main` despliega solo).
-- Analítica: Vercel Web Analytics (sin cookies, así que no hace falta aviso de cookies). El script se
-  carga en `index.html` solo fuera de localhost. Hay que activarla en Vercel → proyecto → Analytics.
+- Analítica (las dos se cargan en `index.html` solo fuera de localhost/file:, así no contamos pruebas):
+  - Vercel Web Analytics: visitas, sin cookies. Activada en Vercel → proyecto → Analytics.
+  - Google Analytics 4, ID `G-6BHPSPFECY` (flujo "City Hall web" en la cuenta personal del dueño).
+    Eventos en `js/analytics.js` (`track()` no hace nada si `gtag` no existe, o sea en local y en los
+    tests): `game_start` {difficulty, months, lang, tutorial}, `game_resume`, `tutorial_end`
+    {result: done|skip, step}, `month_end` {difficulty, month, approval}, `loan_taken` {bank_type,
+    term}, `game_end` {result, cause, difficulty, months, month}, `language_change`. `cause` sale de
+    `state.status.cause` (bankruptcy | recall | election_win | election_loss); `endCause()` lo deduce
+    en partidas viejas que no lo traen. **Nunca mandar el nombre del municipio ni nada personal.**
+  - Aviso: el dueño eligió una nota sencilla (sin banner de consentimiento): `privacyHTML()` en la
+    pantalla de inicio y en Opciones. Si cambia lo que se mide, actualizar esa nota.
 - Pendiente: feedback del dueño y de quienes lo prueben (también en celular); dominio propio si gusta;
   botón de donaciones.
 - Ideas: sobornos (sobres con plata) y escándalos, asesores con opiniones contradictorias, clima por

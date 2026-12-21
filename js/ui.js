@@ -20,7 +20,8 @@ import { setBusVolume } from './audio.js';
 import { music } from './music.js';
 import { sfx } from './sfx.js';
 import { initTutorial, resumeTutorial, startTutorial, refreshTutorial } from './tutorial.js';
-import { T, tr, setLang, defaultLang } from './i18n.js';
+import { T, tr, setLang, getLang, defaultLang } from './i18n.js';
+import { track, endCause } from './analytics.js';
 
 const $ = (sel) => document.querySelector(sel);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,9 +52,10 @@ export function boot() {
   initTutorial({
     getState: () => state,
     save: () => state && Save.save(state),
-    onDone: () => {
+    onDone: (result, step) => {
       settings.tutorialDone = true;
       saveSettings(settings);
+      track('tutorial_end', { result, step });
     },
   });
   setInterval(() => updateClock(document), 20000);
@@ -80,6 +82,7 @@ function changeLanguage(lang, redrawModal) {
   if (lang === settings.lang) return;
   settings.lang = setLang(lang);
   saveSettings(settings);
+  track('language_change', { lang });
   sfx.click();
   applyStaticText();
   const s = state || backdrop;
@@ -209,6 +212,7 @@ function showSetup(keep = null) {
     root.querySelector('[data-options]').addEventListener('click', () => showOptions(false));
     root.querySelector('[data-continue]')?.addEventListener('click', () => {
       closeModal();
+      track('game_resume', { difficulty: canContinue.difficulty, month: canContinue.month });
       startWith(canContinue);
     });
     root.querySelector('form').addEventListener('submit', (e) => {
@@ -222,6 +226,7 @@ function showSetup(keep = null) {
       });
       if (f.get('tutorial')) s.tutorial = { step: 0 };
       Save.save(s);
+      track('game_start', { difficulty: s.difficulty, months: s.maxMonths, lang: getLang(), tutorial: !!s.tutorial });
       sfx.pen();
       closeModal();
       startWith(s);
@@ -522,6 +527,16 @@ async function endMonth() {
   sfx.pen();
   const report = G.endMonth(state);
   Save.save(state);
+  track('month_end', { difficulty: state.difficulty, month: report.month, approval: Math.round(state.approval) });
+  if (state.status) {
+    track('game_end', {
+      result: state.status.win ? 'win' : 'lose',
+      cause: endCause(state),
+      difficulty: state.difficulty,
+      months: state.maxMonths,
+      month: Math.min(state.month - 1, state.maxMonths),
+    });
+  }
   renderAll();
   await wait(motion() ? 450 : 0);
   showReport(report);
@@ -786,6 +801,7 @@ function openBank() {
         bankConfirm = null;
         toast(r.msg, r.ok ? 'good' : 'bad');
         if (r.ok) {
+          track('loan_taken', { bank_type: r.loan.type, term: r.loan.term });
           sfx.stamp();
           setTimeout(() => sfx.coins(), 250);
           Save.save(state);

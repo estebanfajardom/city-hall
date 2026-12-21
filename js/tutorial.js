@@ -154,7 +154,7 @@ export function initTutorial(h) {
   document.body.appendChild(layer);
   layer.addEventListener('click', (e) => {
     if (e.target.closest('[data-tut-next]')) next();
-    else if (e.target.closest('[data-tut-skip]')) finish();
+    else if (e.target.closest('[data-tut-skip]')) finish('skip');
   });
   window.addEventListener('resize', () => place());
 }
@@ -191,8 +191,10 @@ function stopTicking() {
   timer = null;
 }
 
-function finish() {
+/** result: 'done' (llegó al final o ya no aplica) | 'skip' (lo saltó). */
+function finish(result = 'done') {
   const s = hooks.getState();
+  const step = s?.tutorial?.step ?? null;
   if (s) {
     s.tutorial = null;
     hooks.save();
@@ -200,7 +202,7 @@ function finish() {
   stopTicking();
   layer.classList.add('hidden');
   sfx.paper();
-  hooks.onDone?.();
+  hooks.onDone?.(result, step);
 }
 
 function next() {

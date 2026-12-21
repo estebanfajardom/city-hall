@@ -386,6 +386,7 @@ export function checkEnd(state) {
     return {
       over: true,
       win: false,
+      cause: 'bankruptcy',
       title: { es: 'Intervención de la Gobernación', en: 'State takeover' },
       text: {
         es: 'Las arcas municipales quebraron. La Gobernación asume el control fiscal y usted sale del Despacho por la puerta de atrás.',
@@ -397,6 +398,7 @@ export function checkEnd(state) {
     return {
       over: true,
       win: false,
+      cause: 'recall',
       title: { es: 'Revocatoria del mandato', en: 'Recall election' },
       text: {
         es: 'Los ciudadanos firmaron en masa. La revocatoria fue un éxito y su periodo termina antes de tiempo.',
@@ -411,6 +413,7 @@ export function checkEnd(state) {
       ? {
           over: true,
           win: true,
+          cause: 'election_win',
           title: { es: 'Elecciones: su movimiento gana', en: 'Election: your movement wins' },
           text: bi((l) =>
             pick(
@@ -423,6 +426,7 @@ export function checkEnd(state) {
       : {
           over: true,
           win: false,
+          cause: 'election_loss',
           title: { es: 'Derrota en las urnas', en: 'Defeat at the polls' },
           text: bi((l) =>
             pick(

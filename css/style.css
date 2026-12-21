@@ -894,6 +894,7 @@ body.backdrop .modal { background: rgba(15, 10, 6, .55); }
 .lang-pick .pill { font: 700 .74rem var(--serif); padding: .25rem .55rem; letter-spacing: .03em; }
 .setup > .lang-pick { position: absolute; top: .8rem; left: .9rem; }
 .credit { margin: 1.1rem 0 0; font: italic .74rem var(--serif); opacity: .6; text-align: center; }
+.privacy-note { margin: .4rem auto 0; max-width: 32rem; font: .68rem/1.4 var(--text); opacity: .55; text-align: center; }
 .credit-v { font: .7rem var(--mono); font-style: normal; }
 .corner-credit {
   position: fixed;

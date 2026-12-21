@@ -390,6 +390,14 @@ export function langPicker() {
     .join('')}</div>`;
 }
 
+// Aviso de analítica (pantalla de inicio y Opciones). Si cambia lo que se mide, actualizarlo.
+export function privacyHTML() {
+  return `<p class="privacy-note">${T(
+    'Este sitio usa Google Analytics y Vercel Analytics para contar visitas y ver cómo se juega (dificultad elegida, meses jugados, si se gana o se pierde), de forma anónima: nunca se envía el nombre de su municipio ni datos personales.',
+    'This site uses Google Analytics and Vercel Analytics to count visits and see how the game is played (difficulty chosen, months played, wins and losses), anonymously: your town name and personal data are never sent.',
+  )}</p>`;
+}
+
 export function creditHTML() {
   return `<span class="credit-v">v${VERSION}</span> · ${T('Creado por', 'Created by')} ${AUTHOR}`;
 }
@@ -450,6 +458,7 @@ export function setupHTML(saved, defaults) {
       <button class="btn-sign" type="submit">${T('Asumir el cargo', 'Take office')}</button>
     </form>
     <p class="credit">${creditHTML()}</p>
+    ${privacyHTML()}
   </div>`;
 }
 
@@ -480,6 +489,7 @@ export function optionsHTML(settings, inGame) {
       ${inGame ? `<button class="btn" data-tutorial>${T('Repetir el recorrido guiado', 'Replay the guided tour')}</button><button class="btn" data-menu>${T('Menú principal', 'Main menu')}</button>` : ''}
     </div>
     <p class="credit">${creditHTML()}</p>
+    ${privacyHTML()}
   </div>`;
 }
 
