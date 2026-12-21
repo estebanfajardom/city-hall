@@ -122,7 +122,8 @@ function stress(s) {
   const target = s.rules.electionTarget;
   let v = 0;
   v += Math.max(0, (target - s.approval) / 35);
-  if (s.money < 0) v += 0.4;
+  // En rojo pesa más entre más cerca esté la intervención (quiebra)
+  if (s.money < 0) v += 0.35 + 0.5 * Math.min(1, s.money / s.rules.bankruptcy);
   else if (s.money < 30000) v += 0.15;
   if (b.net < 0) v += 0.1;
   v += b.blackout * 1.5 + b.overflowRatio;
@@ -882,7 +883,7 @@ function showReport(report) {
 }
 
 function showEnding() {
-  music.setStress(state.status.win ? 0 : 0.8);
+  music.setStress(state.status.win ? 0 : 0.7, true); // perder suena tenso, no a carrera
   openModal('ending', endingHTML(state), (root) =>
     root.querySelector('[data-new]').addEventListener('click', () => {
       Save.clear();

@@ -40,9 +40,19 @@ const SCALES = {
   calm: [0, 2, 4, 7, 9], // pentatónica mayor
   uneasy: [0, 2, 3, 5, 7, 9, 10], // dórico
   tense: [0, 1, 3, 5, 7, 8, 10], // frigio
+  crisis: [0, 1, 3, 5, 6, 8, 10], // locrio
 };
+PROGRESSIONS.crisis = PROGRESSIONS.tense;
 
-const TEMPO = { calm: 68, uneasy: 76, tense: 92 };
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const lerp = (a, b, x) => a + (b - a) * clamp01(x);
+
+// Cuatro ánimos que se tienen que distinguir sin prestar atención. El tempo no es fijo: dentro de
+// cada ánimo sube con el estrés, y al entrar en crisis pega un salto (como cuando se acaba el
+// tiempo en los juegos de plataformas). [bpm con el mínimo estrés del ánimo, bpm con el máximo]
+export const TEMPO = { calm: [64, 70], uneasy: [78, 92], tense: [104, 128], crisis: [150, 176] };
+const RANGE = { calm: [0, 0.32], uneasy: [0.32, 0.62], tense: [0.62, 0.85], crisis: [0.85, 1] };
+export const MOODS = Object.keys(TEMPO);
 const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 class MusicEngine {
@@ -50,6 +60,7 @@ class MusicEngine {
     this.enabled = false;
     this.stress = 0;
     this.mood = 'calm';
+    this.tempo = TEMPO.calm[0];
     this.timer = null;
     this.setSeed(1);
   }
@@ -60,6 +71,14 @@ class MusicEngine {
     this.pickProgression();
   }
 
+  // En crisis los acordes cambian cada compás (el doble de rápido) y todo sube medio tono.
+  get barsPerChord() {
+    return this.mood === 'crisis' ? 1 : 2;
+  }
+  get key() {
+    return this.root + (this.mood === 'crisis' ? 1 : 0);
+  }
+
   pickProgression() {
     this.prog = this.rng.pick(PROGRESSIONS[this.mood]);
     this.bar = 0;
@@ -67,14 +86,46 @@ class MusicEngine {
   }
 
   makePattern() {
-    const density = this.mood === 'calm' ? 0.35 : this.mood === 'uneasy' ? 0.45 : 0.55;
+    const density = { calm: 0.35, uneasy: 0.45, tense: 0.6, crisis: 1 }[this.mood];
     const steps = [];
     for (let i = 0; i < 8; i++) steps.push(i === 0 || this.rng.chance(density));
     return steps;
   }
 
-  setStress(s) {
-    this.stress = Math.max(0, Math.min(1, s));
+  /** `now`: cambiar de ánimo ya (p. ej. al final de la partida) en vez de esperar al próximo acorde. */
+  setStress(s, now = false) {
+    this.stress = clamp01(s);
+    if (now) this.checkMood();
+  }
+
+  // Con histéresis para no saltar de un lado a otro cuando el estrés ronda un límite.
+  targetMood() {
+    const s = this.stress;
+    if (s >= 0.85) return 'crisis';
+    if (this.mood === 'crisis' && s > 0.78) return 'crisis';
+    if (s > 0.62) return 'tense';
+    if (this.mood === 'tense' && s > 0.52) return 'tense';
+    if (s > 0.32) return 'uneasy';
+    if (s < 0.25) return 'calm';
+    // Entre 0,25 y 0,32 se queda como está, salvo si venía de tensa o crisis: baja a inquieta
+    return this.mood === 'tense' || this.mood === 'crisis' ? 'uneasy' : this.mood;
+  }
+
+  /** Tempo al que va la música con el estrés actual (sube dentro de cada ánimo). */
+  targetTempo() {
+    const [lo, hi] = TEMPO[this.mood];
+    const [a, b] = RANGE[this.mood];
+    return lerp(lo, hi, (this.stress - a) / (b - a));
+  }
+
+  checkMood() {
+    const mood = this.targetMood();
+    if (mood === this.mood) return false;
+    if (mood === 'crisis') this.alarmPending = true;
+    this.mood = mood;
+    this.tempo = this.targetTempo(); // al cambiar de ánimo, el tempo salta de una
+    this.pickProgression();
+    return true;
   }
 
   start() {
@@ -84,7 +135,7 @@ class MusicEngine {
     this.next = a.ctx.currentTime + 0.2;
     this.step = 0;
     this.melodyNote = 2;
-    this.timer = setInterval(() => this.tick(), 90);
+    this.timer = setInterval(() => this.tick(), 60);
   }
 
   stop() {
@@ -96,9 +147,11 @@ class MusicEngine {
   tick() {
     const a = audio();
     if (!a) return;
-    while (this.next < a.ctx.currentTime + 0.3) {
+    while (this.next < a.ctx.currentTime + 0.25) {
       this.schedule(this.step, this.next);
-      this.next += 60 / TEMPO[this.mood] / 2; // corcheas
+      // Dentro de un ánimo el tempo se acerca al objetivo poco a poco (acelerando, no a saltos)
+      this.tempo += (this.targetTempo() - this.tempo) * 0.08;
+      this.next += 60 / this.tempo / 2; // corcheas
       this.step = (this.step + 1) % 8;
       if (this.step === 0) this.advanceBar();
     }
@@ -106,54 +159,70 @@ class MusicEngine {
 
   advanceBar() {
     this.bar += 1;
-    if (this.bar >= this.prog.length * 2) {
-      // Cada ciclo se revisa el ánimo (con histéresis para no saltar de un lado a otro)
-      const s = this.stress;
-      const mood = s > 0.62 ? 'tense' : s > 0.32 ? 'uneasy' : s < 0.25 ? 'calm' : this.mood === 'tense' ? 'uneasy' : this.mood;
-      this.mood = mood;
-      this.pickProgression();
-    }
+    // En cada cambio de acorde se revisa el ánimo; si cambió, arranca de una con progresión
+    // nueva. Si no, al terminar el ciclo se elige otra progresión.
+    if (this.bar % this.barsPerChord === 0 && this.checkMood()) return;
+    if (this.bar >= this.prog.length * this.barsPerChord) this.pickProgression();
+  }
+
+  chordIndex() {
+    return Math.floor(this.bar / this.barsPerChord) % this.prog.length;
   }
 
   chord() {
-    const [deg, q] = this.prog[Math.floor(this.bar / 2) % this.prog.length];
-    return QUALITY[q].map((i) => this.root + deg + i);
+    const [deg, q] = this.prog[this.chordIndex()];
+    return QUALITY[q].map((i) => this.key + deg + i);
   }
 
   schedule(step, t) {
     const a = audio();
-    const beat = 60 / TEMPO[this.mood] / 2;
+    const beat = 60 / this.tempo / 2;
     const notes = this.chord();
-    const chordIdx = Math.floor(this.bar / 2) % this.prog.length;
-    const tense = this.mood === 'tense';
+    const chordIdx = this.chordIndex();
+    const mood = this.mood;
+    const crisis = mood === 'crisis';
+    const dark = mood === 'tense' || crisis;
 
-    if (step === 0 && this.bar % 2 === 0) {
-      this.pad(a, notes, t, beat * 16, tense ? 0.5 : this.mood === 'uneasy' ? 0.75 : 1);
+    // Al entrar en crisis: alarma corta que sube ("¡apúrele!")
+    if (this.alarmPending) {
+      this.alarmPending = false;
+      [0, 3, 6, 9, 12].forEach((d, i) => this.alarm(a, this.key + 36 + d, t + i * 0.075, 0.09));
+    }
+
+    if (step === 0 && this.bar % this.barsPerChord === 0) {
+      this.pad(a, notes, t, beat * 8 * this.barsPerChord, crisis ? 0.35 : dark ? 0.5 : mood === 'uneasy' ? 0.75 : 1);
       this.bass(a, notes[0] - 24, t, beat * 6);
     }
-    if (step === 4 && this.mood !== 'calm') this.bass(a, notes[0] - 24, t, beat * 3, 0.6);
+    if (crisis) {
+      // Bajo empujando en cada tiempo, saltando de octava
+      if (step % 2 === 0 && step) this.bass(a, notes[0] - (step === 4 ? 24 : 12), t, beat * 1.6, 0.75);
+    } else if (step === 4 && mood !== 'calm') this.bass(a, notes[0] - 24, t, beat * 3, 0.6);
 
-    // Arpegio de "piano" según el patrón del compás
+    // Arpegio de "piano" según el patrón del compás (en crisis, en todas las corcheas y cortito)
     if (this.patterns[chordIdx][step]) {
       const n = notes[(step + this.bar) % notes.length] + 12;
-      this.piano(a, n, t, 0.11 + this.rng.next() * 0.05);
+      this.piano(a, n, t, (crisis ? 0.09 : 0.11) + this.rng.next() * 0.05, crisis ? 0.35 : 1.8);
     }
 
     // Melodía ocasional (caminata aleatoria sobre la escala)
-    if ((step === 2 || step === 6) && this.rng.chance(this.mood === 'calm' ? 0.35 : 0.25)) {
-      const scale = SCALES[this.mood];
+    if ((step === 2 || step === 6) && this.rng.chance(mood === 'calm' ? 0.35 : 0.25)) {
+      const scale = SCALES[mood];
       this.melodyNote = Math.max(0, Math.min(scale.length * 2 - 1, this.melodyNote + this.rng.int(-2, 2)));
       const oct = Math.floor(this.melodyNote / scale.length);
-      const n = this.root + 24 + scale[this.melodyNote % scale.length] + oct * 12;
+      const n = this.key + 24 + scale[this.melodyNote % scale.length] + oct * 12;
       this.piano(a, n, t, 0.09);
     }
 
-    // Tensión: pulso grave en corcheas y tic-tac
+    // Tensión: pulso grave en corcheas y tic-tac, que crecen con el estrés
     if (this.stress > 0.45) {
-      const amt = Math.min(1, (this.stress - 0.45) / 0.4);
-      this.pulse(a, this.root - 12, t, beat * 0.9, 0.05 * amt);
-      if (step % 2 === 0) this.tickTock(a, t, 0.04 * amt, step % 4 === 0);
+      const amt = clamp01((this.stress - 0.45) / 0.4);
+      this.pulse(a, this.key - 12, t, beat * 0.9, 0.09 * amt);
+      if (crisis || step % 2 === 0) this.tickTock(a, t, 0.08 * amt, step % 2 === 0);
     }
+    // Latido ("pum-pum"): en tensión dos veces por compás; en crisis en cada tiempo
+    if (dark && (crisis ? step % 2 === 0 : step % 4 < 2)) this.heart(a, t, step % 4 === 0 ? 1 : 0.6);
+    // Crisis: sirena aguda de medio tono que no para
+    if (crisis && step % 2 === 1) this.alarm(a, this.key + 36 + (step % 4 === 1 ? 0 : 1), t, 0.035);
   }
 
   voiceOut(a, node, sendRev = 0.6) {
@@ -169,9 +238,10 @@ class MusicEngine {
     f.type = 'lowpass';
     f.frequency.value = 700 + 900 * bright;
     f.Q.value = 0.5;
+    const attack = Math.min(1.4, dur * 0.35); // acordes cortos (crisis) entran más rápido
     out.gain.setValueAtTime(0, t);
-    out.gain.linearRampToValueAtTime(0.045, t + 1.4);
-    out.gain.setValueAtTime(0.045, t + dur - 1);
+    out.gain.linearRampToValueAtTime(0.045, t + attack);
+    out.gain.setValueAtTime(0.045, t + Math.max(attack, dur - 1));
     out.gain.linearRampToValueAtTime(0, t + dur + 0.6);
     f.connect(out);
     this.voiceOut(a, out, 0.8);
@@ -188,14 +258,14 @@ class MusicEngine {
     }
   }
 
-  piano(a, n, t, vel) {
+  piano(a, n, t, vel, decay = 1.8) {
     const g = a.ctx.createGain();
     const f = a.ctx.createBiquadFilter();
     f.type = 'lowpass';
     f.frequency.value = 2600;
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(vel, t + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0008, t + 1.8);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + decay);
     f.connect(g);
     this.voiceOut(a, g, 0.7);
     const o1 = a.ctx.createOscillator();
@@ -210,8 +280,8 @@ class MusicEngine {
     o2.connect(g2).connect(f);
     o1.start(t);
     o2.start(t);
-    o1.stop(t + 1.9);
-    o2.stop(t + 1.9);
+    o1.stop(t + decay + 0.1);
+    o2.stop(t + decay + 0.1);
   }
 
   bass(a, n, t, dur, vel = 1) {
@@ -245,6 +315,39 @@ class MusicEngine {
     o.connect(f);
     o.start(t);
     o.stop(t + dur + 0.05);
+  }
+
+  heart(a, t, vel) {
+    const g = a.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.32 * vel, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    this.voiceOut(a, g, 0.1);
+    const o = a.ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(78, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.25);
+    o.connect(g);
+    o.start(t);
+    o.stop(t + 0.35);
+  }
+
+  alarm(a, n, t, vel) {
+    const g = a.ctx.createGain();
+    const f = a.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 3200;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vel, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.12);
+    f.connect(g);
+    this.voiceOut(a, g, 0.25);
+    const o = a.ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.value = midiHz(n);
+    o.connect(f);
+    o.start(t);
+    o.stop(t + 0.14);
   }
 
   tickTock(a, t, vel, high) {

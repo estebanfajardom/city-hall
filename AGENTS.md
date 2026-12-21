@@ -100,7 +100,10 @@ js/data/difficulty.js  DIFFICULTIES y DURATIONS
 js/data/banks.js       BANK_TYPES (productos de crédito) y TERM_OPTIONS
 js/data/names.js       Nombres aleatorios: personas, empresas, municipios, bancos, lemas; gameDate()
 assets/fonts/          woff2 + licencias
-tests/simulacion.test.js
+tests/simulacion.test.js     Partidas al azar + todo lo que se dibuja en es/en
+tests/partidas-viejas.test.js  Partidas reales de la v0.2 (tests/fixtures) cargadas y jugadas
+tests/musica.test.js         Cambios de ánimo de la música
+dev/musica.html        Banco de pruebas para escuchar la música (no enlazado desde el juego)
 ```
 
 Regla de capas: `game.js`, `economy.js`, `documents.js`, `banking.js`, `finance.js`, `rng.js`,
@@ -247,8 +250,18 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   Todas las animaciones usan `play()` con tope de tiempo (nunca bloquean si el navegador las pausa)
   y se saltan con "Reducir animaciones" o `prefers-reduced-motion`.
 - Música: `stress(state)` 0–1 (aprobación bajo la meta, caja, apagones, basura, contaminación,
-  semáforo, recta final) → `music.setStress`; cambia de ánimo (tranquilo/inquieto/tenso) al final de
-  cada ciclo, con histéresis. El audio arranca con el primer toque (política de los navegadores).
+  semáforo, recta final) → `music.setStress`. La caja en rojo pesa más entre más cerca esté de la
+  quiebra (`rules.bankruptcy`). Cuatro ánimos: tranquilo, inquieto, tenso (≥0,62) y crisis (≥0,85).
+  **Entre peor, más rápido** (pedido del dueño, "como Mario cuando se acaba el tiempo"): el tempo sube
+  dentro de cada ánimo (`TEMPO` = [bpm mín, bpm máx]: 64–70, 78–92, 104–128, 150–176) y al entrar en
+  crisis salta, suena una alarma, los acordes cambian cada compás, todo sube medio tono, el bajo va en
+  cada tiempo, latido en cada tiempo y una sirena aguda. Tenso: latido 2 veces por compás. Desde 0,45
+  suenan pulso y tic-tac. El ánimo se revisa en cada cambio de acorde, con histéresis (ojo: que nunca
+  se quede pegado; lo prueba tests/musica.test.js). Al perder, `setStress(0.7, true)` (tenso, no
+  carrera). No hay archivos de música:
+  para escucharla, `dev/musica.html` (página de desarrollo, sin enlace desde el juego). Bug v0.3
+  (lo notó una jugadora): "la música nunca cambió"; los ánimos casi no se distinguían y el cambio
+  tardaba un ciclo entero. El audio arranca con el primer toque (política de los navegadores).
 - Ventanas (inicio, opciones, banco, periódico, final): `openModal` reemplaza `#modal` por un elemento nuevo cada vez, para que no se acumulen manejadores de eventos entre ventanas (bug v0.3: abrir Opciones desde el inicio y luego "Volver al despacho" en partida vaciaba el despacho).
 - Celular (≤900 px): una columna, barra inferior con bandeja, botones y sellos; los sellos y el
   cierre de mes se muestran solo cuando sirven; el plano se abre como hoja encima (🗺).
