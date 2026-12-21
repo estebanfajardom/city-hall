@@ -1,0 +1,273 @@
+# City Hall — contexto completo del proyecto
+
+Este archivo es la memoria del proyecto para cualquier asistente de código (Claude Code, Codex, etc.).
+Explica qué es el juego, cómo está construido y qué decisiones se han tomado. **Si toma una decisión
+nueva de diseño o arquitectura, agréguela a la sección "Registro de decisiones".**
+
+---
+
+## 1. El dueño del proyecto
+
+- Esteban (Colombia). Escribe en español colombiano informal; responderle en español, en ese tono.
+- No maneja Unity ni motores de juego y no quiere usarlos. Prefiere desarrollo web "a la vieja escuela".
+- Trabaja en VS Code (Windows 11, PowerShell). Quiere poder alternar entre Claude Code y Codex,
+  por eso este archivo es la fuente única de contexto.
+- Le molesta estar mandando pantallazos: cuando haya que revisar la interfaz, tomar capturas uno mismo
+  (ver sección 8).
+- Planes: subirlo a GitHub, publicarlo en Vercel con dominio gratis (*.vercel.app), comprar dominio si
+  gusta y, más adelante, un botón de donaciones.
+
+## 2. Concepto del juego
+
+**"SimCity jugado como Papers, Please."** El jugador es el alcalde (o la alcaldesa) y nunca construye a
+mano: solo ve su despacho y los documentos que le llegan. Decide qué se construye y qué no, y cada cosa
+tiene pros y contras.
+
+Pilares que pidió el dueño:
+1. **Vista en primera persona desde la silla del alcalde**: pared del fondo con la puerta del despacho,
+   banderas, ventanas con persianas, reloj, cuadro y escudo; escritorio de madera al frente. Estética
+   **realista y elegante, no caricaturesca**.
+2. **Documentos** que se ven reales (membretes, escudos, caligrafía, máquina de escribir, impresos,
+   escritos a mano), que llegan en **sobres de manila, sobres con lacre o carpetas elegantes** y se
+   animan: de la bandeja al escritorio, se abren y sale el documento.
+3. Aprobar, rechazar, hacer contraofertas, reubicar obras.
+4. **Comercio con otras ciudades** (basura y energía).
+5. **Geografía que favorece unas cosas y perjudica otras**.
+6. **Créditos bancarios** comparables, basados en la banca real (colombiana).
+7. **Todo lo que pueda ser aleatorio, aleatorio**: no debe haber dos partidas iguales.
+8. Música y sonidos (sin derechos de autor) que cambian con el estado de la partida.
+9. Opciones: música on/off, tamaño de letra; adaptado a celular.
+
+Toque "Papers, Please": los contratistas pueden **mentir** en el estudio de suelos; el jugador debe
+cruzar el documento con el plano. Cada contratista tiene una honestidad oculta y reaparece durante la
+partida, así que el jugador aprende en quién confiar.
+
+Final: gana si termina el periodo con aprobación ≥ meta (según dificultad); su movimiento gana las
+elecciones (en Colombia no hay reelección inmediata de alcaldes, por eso no dice "reelección"). Pierde
+antes por quiebra (intervención de la Gobernación) o por revocatoria (aprobación muy baja).
+
+## 3. Stack y cómo correrlo
+
+- HTML + CSS + JavaScript puro con **módulos ES**. Sin frameworks, sin bundler, sin dependencias npm.
+  **Mantenerlo así** (decisión explícita del dueño).
+- Correr: Live Server en VS Code (recomendado en `.vscode/extensions.json`), `npm start`
+  (`npx serve` en http://localhost:5173) o `python -m http.server 5173`. Con doble clic a
+  `index.html` NO funciona (módulos ES).
+- Probar: `npm test` → `tests/simulacion.test.js` (ver sección 7). Debe imprimir `OK`. Correrlo después
+  de cualquier cambio en lógica o datos.
+- `package.json` tiene `"type": "module"` para que Node acepte los `import`.
+- Fuentes autoalojadas (Google Fonts, licencias OFL/Apache) en `assets/fonts/` con `css/fonts.css`;
+  detalle en `assets/fonts/LICENSES.md`. No usar CDNs.
+
+## 4. Estructura de archivos
+
+```
+index.html             Escena: #room (pared), #ledger, #desk (plano, carpeta de cuero, bandejas,
+                       placa, cierre de mes), #fly-layer, #modal, #toasts, filtros SVG #ink y #typewriter
+css/fonts.css          @font-face de las fuentes locales
+css/style.css          Todo el estilo, en rem (escala con --text-scale); media queries ≤1200 y ≤900 px
+js/main.js             Punto de entrada: boot()
+js/ui.js               Interfaz: eventos, render, animaciones (WAAPI), modales, música según estrés
+js/views.js            Plantillas: documentos, contenedores, periódico, inicio, opciones, final, placa
+js/bankview.js         Ventana "Oficina de Crédito Público" (comparador de créditos)
+js/room.js             SVG de la pared del despacho (puerta, banderas, ventanas, reloj, teléfono)
+js/crest.js            Heráldica procedural: escudos, colores de bandera, logos de empresas, sellos
+js/game.js             Reglas: newGame, startMonth, takeNext, canApprove, relocate, decide, endMonth,
+                       takeLoan, prepayLoan
+js/economy.js          computeBalance, simulateMonth, applyEffects, checkEnd, TUNING
+js/documents.js        Documentos del mes, su presentación (dress) y respuestas a contraofertas
+js/banking.js          Bancos de la partida, semáforo de endeudamiento, cotizaciones
+js/finance.js          Matemática financiera: tasa mensual, cuota francesa/alemana, tabla
+js/map.js              Generación procedural del plano + dibujo en canvas + siteContext
+js/rng.js              RNG con semilla (mulberry32)
+js/format.js           Formato es-CO, escape HTML
+js/save.js             Partida en localStorage (clave city-hall.save.v2, version 2)
+js/settings.js         Preferencias en localStorage (clave city-hall.settings.v1)
+js/audio.js            AudioContext compartido: bus de música (con reverb) y de efectos
+js/music.js            Música generativa (Web Audio) con 3 estados de ánimo
+js/sfx.js              Efectos sintetizados (sello, papel, sobre, carpeta, teléfono, monedas...)
+js/data/buildings.js   Catálogo de obras y evaluateSite()
+js/data/cities.js      Arquetipos de vecinos (NEIGHBOR_TYPES) y tipos de convenio (TRADE_KINDS)
+js/data/policies.js    Decretos internos y peticiones de la comunidad (BARRIOS, VEREDAS)
+js/data/terrain.js     Tipos de terreno
+js/data/difficulty.js  DIFFICULTIES y DURATIONS
+js/data/banks.js       BANK_TYPES (productos de crédito) y TERM_OPTIONS
+js/data/names.js       Nombres aleatorios: personas, empresas, municipios, bancos, lemas; gameDate()
+assets/fonts/          woff2 + licencias
+tests/simulacion.test.js
+```
+
+Regla de capas: `game.js`, `economy.js`, `documents.js`, `banking.js`, `finance.js`, `rng.js`,
+`format.js`, `js/data/*` y la generación de `map.js` **no tocan el DOM** (corren en Node). Las
+plantillas (`views.js`, `bankview.js`, `room.js`, `crest.js`) devuelven strings; el DOM solo se toca en
+`ui.js`, `drawMap`, `audio.js`, `music.js`, `sfx.js`.
+
+## 5. Estado de la partida
+
+Objeto plano, serializable a JSON (se guarda entero en localStorage). Nada de clases ni funciones dentro.
+El RNG se usa siempre con `withRng(state, fn)` para que la partida sea reproducible desde `seed`.
+
+```
+version(2), seed, rngState
+cityName, honorific('alcalde'|'alcaldesa'), difficulty, rules{...copia de DIFFICULTIES[difficulty]}
+month, maxMonths(12|24|36|48), startYear(2026–2034, para las fechas de los documentos)
+phase: 'desk' | 'report'
+money, pop, approval, pollution, taxRate, expenses, oldLandfill, baseEnergy
+map { w, h, tiles[] }           tile: { x, y, terrain, mineral, center, building, underConstruction }
+crest, flag[], deptFlag[]       escudo y banderas del municipio (sorteados según la geografía)
+decor { wall, wood, leather }   colores del despacho (sorteados)
+music { seed }                  tonalidad y patrones de la música
+staff { secretary }             la secretaria que firma la carta de bienvenida
+neighbors { puerto|sierra|valle: { id, archetype, name, mayor, crest } }
+contractors[6]                  { name, rep, logo, honesty } — honesty oculta (0,15–1)
+banks[6]                        { id, type, name, spread, cap, capIncome }
+ibr                             tasa de referencia (% E.A.), camina al azar cada mes (6–14)
+loans[]                         { id, bankId, bankName, type, principal, balance, rateEA, i, term, grace,
+                                  system, monthsPaid, interestPaid, fee, prepay, scandal, scandalized,
+                                  status 'active'|'pending', takenMonth }
+buildings[], pending[], contracts[], modifiers[], relations{}
+inbox[], desk, outbox, mail[], folio, recentPolicies[], history[], lastReport, status
+```
+
+Los datos (obras, decretos, tipos de banco) **no** se guardan en el estado: se referencian por id.
+
+## 6. Mecánicas
+
+### Dificultad y duración (data/difficulty.js)
+- Duración: 12, 24 (recomendada), 36 o 48 meses (periodo completo).
+- Dificultades: **Tranquilo, Normal, Difícil, Pesadilla**. Cambian: plata inicial, aprobación inicial,
+  vertedero viejo y su desgaste, probabilidad de mentira de contratistas, probabilidad de creciente,
+  flexibilidad de los vecinos, ajuste de tasas bancarias (puntos), multiplicador de costos de obras,
+  impuesto por habitante, crecimiento, meta de aprobación al final, umbral de quiebra y de revocatoria.
+  En las difíciles la ciudad crece más rápido (más presión de basura/energía): hay que planear.
+
+### Plano (map.js)
+- 8×8, columnas A–H, filas 1–8 (sector "C4"). Mar al oriente, cordillera al occidente, río O→E en
+  escalera con dirección única (`vdir`), vegas fértiles o humedales en las orillas, bosques,
+  yacimientos (◆), casco urbano de 2 sectores. El test verifica que el río no forme "anillos".
+
+### Obras (data/buildings.js)
+16 obras con `monthly`, `onBuild`, `allowed` (terrenos) y `rules` (mult/add/fail/tone/note según el
+sitio). Humedal = riesgo de creciente (salvo `floodProof`). Al aprobar se paga todo; si el sitio es
+inviable, al cierre del mes la obra fracasa, se recupera el 40% y hay escándalo. Costos × `rules.costMult`.
+
+### Documentos (documents.js)
+Por mes: 2 licencias + 1 convenio + 1 decreto/petición (o licencia), +1 desde el mes 6, más el correo
+(respuestas a contraofertas). Mes 1: carta de bienvenida de la secretaria (tutorial).
+- `proposal`: la firma uno de los 6 contratistas recurrentes. Mienten con probabilidad
+  `rules.liarChance × (1,5 − honesty)`.
+- `trade`: de un vecino según su arquetipo (puerto/sierra/valle).
+- `policy`: internos (memorando de una secretaría, carpeta) o externos (sindicato, concejo...), y
+  **peticiones** de juntas de acción comunal de barrios/veredas: escritas a mano, con firmas.
+- `letter`: solo se archiva; puede traer contrato o efectos.
+
+Cada documento lleva su **presentación** (sorteada en `dress()`): `container` (manila | envelope |
+folder | small), `style` (typed | print | hand), `letterhead` (contractor | classic | calligraphic |
+modern | none), `paper {tone, age, folds}`, `folderColor`, `wax`, `day`, `signer {name, role}`, `ours`.
+Las licencias llegan en sobre de manila con hilo; los convenios en sobre con lacre y escudo del
+vecino; los memorandos internos en carpeta con el escudo propio en relieve; las peticiones en
+sobrecito escrito a mano con estampilla. Sellos violeta de "radicado" en lo que llega de afuera.
+
+### Acciones del jugador
+- APROBADO / RECHAZADO (cartas: ARCHIVADO). REUBICAR (licencias, +10% la primera vez).
+- CONTRAOFERTA (licencias y convenios), respuesta al mes siguiente con precios límite ocultos
+  (contratista: `floor`; vecino: reserva según relación, máx. 3 rondas, se ofende si abusa).
+
+### Créditos (data/banks.js, banking.js, finance.js) — basado en cómo se endeudan los municipios
+- Tasas en **E.A. = IBR + margen** del banco (+ `rules.rateAdj`). La IBR del juego se mueve cada mes.
+- **Interés bancario corriente** = IBR + 8; **usura** = 1,5 × IBC. Ninguna oferta la supera.
+- **Semáforo (Ley 358 de 1997, simplificada)**: solvencia = intereses / ahorro operacional (verde ≤40%,
+  rojo >60%); sostenibilidad = deuda / ingresos corrientes (verde ≤80%, rojo >100%).
+- 6 tipos de banco (nombre sorteado por partida):
+  - Banca de desarrollo (tipo Findeter): tasa compensada (la más barata), 6 meses de gracia, sistema
+    alemán, plazo largo, solo en verde y con ≥35% de aprobación, desembolsa al cierre del mes.
+  - Banco comercial: presta mucho, desembolso inmediato, comisión, penalidad por prepago, recargo en amarillo.
+  - Banco regional: tasa mejora con la aprobación, 3 meses de gracia, solo en verde.
+  - Cooperativa: sin comisión ni penalidad, montos chicos y plazos cortos.
+  - Crédito de tesorería: liquidez a ≤6 meses, caro.
+  - Financiera no bancaria: presta hasta en rojo, tasa al borde de la usura, riesgo de escándalo (−aprobación).
+- Cotización: monto aprobado (tope del banco y capacidad según semáforo), plazo más cercano que maneje,
+  cuota (francés o alemán, con gracia), comisión, neto, intereses totales, tabla de amortización.
+- Las cuotas (`debtService`) se restan en el balance mensual. Se puede prepagar (saldo + penalidad).
+- Teléfono en la pared (o botón 🏦 / la tarjeta "Deuda") abre la Oficina de Crédito Público.
+
+### Economía mensual (economy.js → simulateMonth)
+Orden: obras → balance → créditos (desembolsos pendientes, cuotas, escándalos) → crecientes →
+dinero → contaminación → aprobación → población → vertedero → convenios/modificadores → relaciones →
+IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` × taxRate. Números en `TUNING`.
+
+### Interfaz (ui.js)
+- Inicio: nombre del municipio (🎲 al azar), trato (Señor Alcalde / Señora Alcaldesa), duración,
+  dificultad, "Continuar" si hay partida guardada; detrás se ve un despacho de muestra.
+- Escena: pared (room.js, se recorta con `slice` en pantallas angostas), libreta de indicadores
+  (incluye "Deuda" con el color del semáforo y botones 🗺(celular) 🏦 ⚙), plano con tarjeta de
+  convenios/medidas/créditos, carpeta de cuero con el documento, bandeja de entrada de madera con los
+  sobres apilados, sellos, bandeja de salida, placa de bronce "Alcaldía de [municipio]" con el escudo
+  (abajo a la izquierda) y "Firmar cierre del mes" (abajo a la derecha).
+- Animación al tomar: el sobre vuela de la bandeja al escritorio, se abre (solapa/tapa), sale el
+  documento desplegándose. Al sellar: marca de tinta y el papel vuela a la bandeja de salida.
+  Todas las animaciones usan `play()` con tope de tiempo (nunca bloquean si el navegador las pausa)
+  y se saltan con "Reducir animaciones" o `prefers-reduced-motion`.
+- Música: `stress(state)` 0–1 (aprobación bajo la meta, caja, apagones, basura, contaminación,
+  semáforo, recta final) → `music.setStress`; cambia de ánimo (tranquilo/inquieto/tenso) al final de
+  cada ciclo, con histéresis. El audio arranca con el primer toque (política de los navegadores).
+- Celular (≤900 px): una columna, barra inferior con bandeja, botones y sellos; los sellos y el
+  cierre de mes se muestran solo cuando sirven; el plano se abre como hoja encima (🗺).
+- Todo el texto en español, tratando al jugador de "usted".
+
+## 7. Balance medido
+
+- `npm test`: 25 partidas × 4 dificultades × 4 duraciones con decisiones y créditos al azar; verifica
+  amortización (francés/alemán con y sin gracia), que ninguna tasa supere la usura, semáforo válido,
+  presentación de documentos, mapa válido y serialización JSON.
+- Bot sensato (24 meses, sin/con créditos): Tranquilo 79%/79%, Normal 37%/42%, Difícil 16%/19%,
+  Pesadilla 1%/3%. Al azar: Tranquilo ~30%, Normal ~1%, Difícil ~1–2%, Pesadilla 0%.
+- Una persona que negocie, reubique y lea a los contratistas debería ganar bastante más.
+
+## 8. Cómo revisar la interfaz sin pedir pantallazos
+
+1. Servir la carpeta: `python -m http.server 5199 --bind 127.0.0.1`.
+2. Página temporal (p. ej. `_preview.html` = index.html + un script que pone en localStorage
+   `city-hall.settings.v1 = {reduceMotion:true, music:false, sfx:false}`, borra la partida y simula
+   clics: `.setup-form` → requestSubmit, `[data-act="take"]`, `[data-act="approve"]`,
+   `[data-open="bank"]`, `#end-month`...). Agregar `*{animation:none!important;transition:none!important}`.
+3. Captura: `chrome --headless=new --disable-gpu --hide-scrollbars --window-size=1500,920
+   --virtual-time-budget=25000 --screenshot=salida.png URL`.
+   **Celular**: Chrome headless no baja de ~500 px de ancho; meter la página en un `<iframe>` de
+   390×844 dentro de otra página y capturar esa.
+4. Para cazar errores de JS: `--dump-dom` y escribir el resultado/errores en `document.title`.
+5. Borrar las páginas temporales y detener el servidor al terminar.
+
+## 9. Registro de decisiones (en orden)
+
+1. Sin motor (ni Unity ni GameMaker): HTML/CSS/JS puro.
+2. Si algún día se necesita motor: **Godot**.
+3. Nombre: empezó como "Decreto"; el dueño lo cambió a **City Hall** (carpeta `city-hall`).
+4. Contenido data-driven en `js/data/`.
+5. Lógica sin DOM + test de simulación en Node.
+6. Mapa 8×8 con geografía por regiones (cordillera O, mar E, río O→E).
+7. Los contratistas mienten en el estudio de suelos.
+8. Respuestas a contraofertas al mes siguiente, con precios límite ocultos.
+9. Vertedero viejo que se llena + demanda de energía creciente = presión desde el mes 1.
+10. Río en escalera con dirección única.
+11. AGENTS.md es la fuente única de contexto; CLAUDE.md lo importa.
+12. (v0.2) Selector de duración y de dificultad; las reglas de la dificultad se copian en `state.rules`.
+13. (v0.2) Créditos inspirados en la banca colombiana real (IBR, E.A., usura, Ley 358, Findeter,
+    tesorería, cooperativas); se eliminó el decreto "crédito" que existía antes.
+14. (v0.2) Vista en primera persona, estética realista: todo dibujado con SVG/CSS (sin imágenes
+    externas), heráldica procedural, membretes/estilos variados, sobres y carpetas animados.
+15. (v0.2) Música generativa con Web Audio (sin archivos, sin derechos de autor) que sigue el estrés.
+16. (v0.2) Aleatorio todo lo posible: nombres (municipio opcional, vecinos, alcaldes, contratistas,
+    bancos), escudos, banderas, colores del despacho, fecha de inicio, música, papel de cada documento.
+17. (v0.2) Contratistas y vecinos recurrentes con identidad propia (logo, escudo, alcalde/alcaldesa).
+18. (v0.2) Tamaño de letra con `--text-scale` (todo en rem); preferencias separadas de la partida.
+19. (v0.2) Guardado v2 incompatible con v1 (las partidas v1 se ignoran).
+
+## 10. Estado actual y próximos pasos
+
+- Versión 0.2: todo lo anterior implementado, `npm test` OK, revisado con capturas (escritorio 1500×920
+  y celular 390×844) y una partida automatizada en Chrome sin errores de JS.
+- Pendiente: que el dueño lo juegue y opine; subirlo a GitHub y Vercel; botón de donaciones.
+- Ideas: sobornos (sobres con plata) y escándalos, asesores con opiniones contradictorias, clima por
+  temporada, más vecinos y convenios (agua, alimentos, turismo), ilustraciones propias de las obras en
+  lugar de emojis, reloj por día (presión de tiempo), pantalla de estadísticas al final.

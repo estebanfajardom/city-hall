@@ -1,0 +1,309 @@
+// Reglas del juego: crear partida, tomar documentos, decidir, créditos, cerrar el mes.
+// Sin DOM: la interfaz (ui.js) solo llama estas funciones y redibuja.
+import { Rng } from './rng.js';
+import { generateMap, tileAt, sectorName, isBuildable } from './map.js';
+import { BUILDINGS, evaluateSite } from './data/buildings.js';
+import { NEIGHBOR_TYPES } from './data/cities.js';
+import { POLICIES } from './data/policies.js';
+import { DIFFICULTIES } from './data/difficulty.js';
+import { BANK_TYPES } from './data/banks.js';
+import { person, companyName, NEIGHBOR_NAMES, MOTTOS } from './data/names.js';
+import { makeCrestSpec, flagColors } from './crest.js';
+import { simulateMonth, applyEffects, clamp } from './economy.js';
+import { generateMonthDocs, scheduleTradeReply, scheduleContractorReply } from './documents.js';
+import { generateBanks, quote } from './banking.js';
+import { monthlyRate } from './finance.js';
+import { money } from './format.js';
+
+export const SAVE_VERSION = 2;
+
+const randomSeed = () => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+
+const WALLS = [
+  { name: 'vino', wall: '#5a2228', trim: '#3a1d14' },
+  { name: 'verde', wall: '#26402f', trim: '#2c1d12' },
+  { name: 'azul', wall: '#1f2f45', trim: '#2a1c12' },
+  { name: 'crema', wall: '#b9a782', trim: '#3d2816' },
+  { name: 'gris', wall: '#4c4a45', trim: '#2b1f16' },
+];
+const WOODS = [
+  { name: 'nogal', a: '#4a2e1b', b: '#2e1b10' },
+  { name: 'caoba', a: '#5a2618', b: '#34140c' },
+  { name: 'roble', a: '#6b4a2c', b: '#3e2a17' },
+];
+const LEATHERS = ['#26392b', '#3b1e1c', '#1f2c3a', '#2d2520'];
+
+function mapFeatures(map) {
+  const has = (f) => map.tiles.some(f);
+  return {
+    coastal: has((t) => t.terrain === 'mar'),
+    river: has((t) => t.terrain === 'rio'),
+    mountains: has((t) => t.terrain === 'montana'),
+    mineral: has((t) => t.mineral),
+    fertile: has((t) => t.terrain === 'fertil'),
+    forest: has((t) => t.terrain === 'bosque'),
+  };
+}
+
+/**
+ * options: { cityName, difficulty: 'facil'|'normal'|'dificil'|'pesadilla', months: 12|24|36|48,
+ *            honorific: 'alcalde'|'alcaldesa', seed }
+ */
+export function newGame(options = {}) {
+  const { cityName = 'San Aurelio', difficulty = 'normal', months = 24, honorific = 'alcalde', seed = randomSeed() } = options;
+  const rng = new Rng(seed);
+  const rules = { key: difficulty, ...DIFFICULTIES[difficulty] };
+  const map = generateMap(rng);
+  const crest = makeCrestSpec(rng, mapFeatures(map), rng.pick(MOTTOS));
+
+  const neighbors = {};
+  for (const [id, t] of Object.entries(NEIGHBOR_TYPES)) {
+    const mayor = person(rng);
+    neighbors[id] = { id, archetype: id, name: rng.pick(NEIGHBOR_NAMES[id]), mayor, crest: makeCrestSpec(rng, t.features, rng.pick(MOTTOS)) };
+  }
+
+  const contractors = [];
+  const usedNames = new Set();
+  while (contractors.length < 6) {
+    const name = companyName(rng);
+    if (usedNames.has(name)) continue;
+    usedNames.add(name);
+    contractors.push({ name, rep: person(rng).name, logo: rng.int(0, 999), honesty: Math.round(rng.range(0.15, 1) * 100) / 100 });
+  }
+
+  const startMoney = Math.round((rules.money * rng.range(0.94, 1.06)) / 1000) * 1000;
+  const state = {
+    version: SAVE_VERSION,
+    seed,
+    rngState: 0,
+    cityName,
+    honorific,
+    difficulty,
+    rules,
+    month: 1,
+    maxMonths: months,
+    startYear: rng.int(2026, 2034),
+    phase: 'desk', // 'desk' = trabajando documentos · 'report' = leyendo el periódico
+    money: startMoney,
+    pop: Math.round(rng.range(11000, 13000) / 100) * 100,
+    approval: rules.approval,
+    pollution: 14,
+    taxRate: 1,
+    expenses: 5000,
+    oldLandfill: rules.oldLandfill,
+    baseEnergy: rng.int(52, 58),
+    map,
+    crest,
+    flag: flagColors(crest),
+    deptFlag: rng.shuffle(['#c9a032', '#1f4a7a', '#9e2a2b', '#2f6a3d', '#e9e4d6']).slice(0, rng.int(2, 3)),
+    decor: { wall: rng.pick(WALLS), wood: rng.pick(WOODS), leather: rng.pick(LEATHERS) },
+    music: { seed: rng.int(1, 1e9) },
+    staff: { secretary: person(rng) },
+    neighbors,
+    contractors,
+    banks: generateBanks(rng),
+    ibr: Math.round(rng.range(8.5, 11) * 100) / 100,
+    loans: [],
+    buildings: [],
+    pending: [],
+    contracts: [],
+    modifiers: [],
+    relations: Object.fromEntries(Object.keys(NEIGHBOR_TYPES).map((k) => [k, 50])),
+    inbox: [],
+    desk: null,
+    outbox: 0,
+    mail: [],
+    folio: 100,
+    recentPolicies: [],
+    history: [],
+    lastReport: null,
+    status: null,
+  };
+  state.rngState = rng.s;
+  startMonth(state);
+  return state;
+}
+
+export function withRng(state, fn) {
+  const r = new Rng(state.rngState);
+  const out = fn(r);
+  state.rngState = r.s;
+  return out;
+}
+
+export function startMonth(state) {
+  state.phase = 'desk';
+  state.outbox = 0;
+  state.inbox = withRng(state, (r) => generateMonthDocs(state, r));
+}
+
+export function takeNext(state) {
+  if (state.desk || !state.inbox.length) return null;
+  state.desk = state.inbox.shift();
+  return state.desk;
+}
+
+export function canApprove(state, doc) {
+  if (doc.kind === 'proposal') {
+    const t = tileAt(state.map, doc.x, doc.y);
+    if (t.building) return { ok: false, msg: `El sector ${sectorName(doc.x, doc.y)} ya está ocupado. Reubique la obra o recházela.` };
+    if (state.money < doc.cost) return { ok: false, msg: 'La Tesorería no tiene fondos para este presupuesto. ¿Y si llama al banco?' };
+  }
+  if (doc.kind === 'policy') {
+    const cost = -(POLICIES[doc.policy].approve.money || 0);
+    if (cost > 0 && state.money < cost) return { ok: false, msg: 'La Tesorería no tiene fondos para esto.' };
+  }
+  return { ok: true };
+}
+
+export function relocate(state, x, y) {
+  const doc = state.desk;
+  if (!doc || doc.kind !== 'proposal') return { ok: false, msg: 'No hay una licencia de construcción sobre el escritorio.' };
+  const t = tileAt(state.map, x, y);
+  if (!isBuildable(t)) return { ok: false, msg: 'Ese sector no está disponible para construir.' };
+  if (x === doc.x && y === doc.y) return { ok: false, msg: 'Es la misma ubicación.' };
+  let msg = `Obra reubicada en ${sectorName(x, y)}.`;
+  if (!doc.relocated) {
+    doc.cost = Math.round((doc.cost * 1.1) / 1000) * 1000;
+    doc.floor = Math.round((doc.floor * 1.1) / 1000) * 1000;
+    msg += ' Sobrecosto por rediseño: 10%.';
+  }
+  doc.x = x;
+  doc.y = y;
+  doc.relocated = true;
+  doc.claimedTerrain = null;
+  return { ok: true, msg };
+}
+
+function createContract(state, { city, kind, amount, price, months }) {
+  state.contracts.push({ id: `c${state.folio}-${state.contracts.length}`, city, kind, amount, price, monthsLeft: months });
+}
+
+const HANDLERS = {
+  proposal(state, doc, action, payload, rng) {
+    const def = BUILDINGS[doc.type];
+    const where = sectorName(doc.x, doc.y);
+    if (action === 'approve') {
+      const res = evaluateSite(doc.type, state.map, doc.x, doc.y);
+      const tile = tileAt(state.map, doc.x, doc.y);
+      state.money -= doc.cost;
+      tile.building = doc.type;
+      tile.underConstruction = true;
+      state.pending.push({
+        type: doc.type,
+        x: doc.x,
+        y: doc.y,
+        cost: doc.cost,
+        ok: res.ok,
+        monthly: res.monthly,
+        onBuild: res.onBuild,
+        floodRisk: res.floodRisk,
+        notes: res.notes,
+      });
+      return { text: `Licencia otorgada: ${def.name} en ${where}. Se giraron ${money(doc.cost)}.`, tone: 'good' };
+    }
+    if (action === 'counter') {
+      scheduleContractorReply(state, doc, payload.price, rng);
+      return { text: `Contraoferta enviada a ${doc.from}. Responderá el próximo mes.` };
+    }
+    return null;
+  },
+
+  trade(state, doc, action, payload, rng) {
+    const city = state.neighbors[doc.city];
+    if (action === 'approve') {
+      createContract(state, { city: doc.city, kind: doc.tradeKind, amount: doc.amount, price: doc.price, months: doc.months });
+      state.relations[doc.city] = clamp(state.relations[doc.city] + 3, 0, 100);
+      return { text: `Convenio firmado con ${city.name}.`, tone: 'good' };
+    }
+    if (action === 'counter') {
+      scheduleTradeReply(state, doc, payload.price, rng);
+      return { text: `Contraoferta enviada a ${city.name}. Responderán el próximo mes.` };
+    }
+    state.relations[doc.city] = clamp(state.relations[doc.city] - 2, 0, 100);
+    return null;
+  },
+
+  policy(state, doc, action) {
+    const p = POLICIES[doc.policy];
+    applyEffects(state, action === 'approve' ? p.approve : p.reject);
+    return null;
+  },
+
+  letter(state, doc) {
+    if (doc.contract) createContract(state, doc.contract);
+    if (doc.effects) applyEffects(state, doc.effects);
+    return doc.contract ? { text: 'Convenio registrado en el archivo.', tone: 'good' } : null;
+  },
+};
+
+/** action: 'approve' | 'reject' | 'counter' | 'archive'. Devuelve {text, tone} o null. */
+export function decide(state, action, payload = {}) {
+  const doc = state.desk;
+  if (!doc) return null;
+  const msg = withRng(state, (rng) => HANDLERS[doc.kind](state, doc, action, payload, rng));
+  state.desk = null;
+  state.outbox += 1;
+  return msg || null;
+}
+
+export function endMonth(state) {
+  if (state.desk || state.inbox.length) throw new Error('Quedan documentos sin despachar');
+  const report = withRng(state, (r) => simulateMonth(state, r));
+  state.lastReport = report;
+  state.phase = 'report';
+  return report;
+}
+
+// ---------------------------------------------------------------------------
+// Créditos
+// ---------------------------------------------------------------------------
+export function takeLoan(state, bankId, amount, term) {
+  const bank = state.banks.find((b) => b.id === bankId);
+  if (!bank) return { ok: false, msg: 'Ese banco no existe.' };
+  const q = quote(state, bank, amount, term);
+  if (!q.available) return { ok: false, msg: q.reason };
+  const t = BANK_TYPES[bank.type];
+  const loan = {
+    id: `L${state.month}-${state.loans.length}-${bankId}`,
+    bankId,
+    bankName: bank.name,
+    type: bank.type,
+    principal: q.approved,
+    balance: q.approved,
+    rateEA: q.rateEA,
+    i: monthlyRate(q.rateEA),
+    term: q.term,
+    grace: q.grace,
+    system: q.system,
+    monthsPaid: 0,
+    interestPaid: 0,
+    fee: q.fee,
+    prepay: q.prepay,
+    scandal: q.scandal,
+    scandalized: false,
+    status: t.disburse === 'now' ? 'active' : 'pending',
+    takenMonth: state.month,
+  };
+  state.loans.push(loan);
+  if (loan.status === 'active') {
+    state.money += q.net;
+    return { ok: true, msg: `${bank.name} desembolsó ${money(q.net)}. Primera cuota al cierre del mes.`, loan };
+  }
+  return { ok: true, msg: `Crédito aprobado con ${bank.name}. El desembolso de ${money(q.net)} llega al cierre del mes.`, loan };
+}
+
+export function prepayCost(loan) {
+  return Math.round(loan.balance * (1 + loan.prepay));
+}
+
+export function prepayLoan(state, loanId) {
+  const loan = state.loans.find((l) => l.id === loanId);
+  if (!loan) return { ok: false, msg: 'Ese crédito no existe.' };
+  if (loan.status !== 'active') return { ok: false, msg: 'Ese crédito todavía no ha sido desembolsado.' };
+  const cost = prepayCost(loan);
+  if (state.money < cost) return { ok: false, msg: `Para cancelar este crédito necesita ${money(cost)} en caja.` };
+  state.money -= cost;
+  state.loans = state.loans.filter((l) => l !== loan);
+  return { ok: true, msg: `Crédito con ${loan.bankName} cancelado. Se pagaron ${money(cost)}.` };
+}

@@ -1,0 +1,163 @@
+// Proyectos de decreto y peticiones ciudadanas: documentos con efecto inmediato al aprobar
+// o rechazar.
+//
+// Efectos soportados (ver applyEffects en economy.js):
+//   money, approval, pollution, pop, taxRate, expenses, oldLandfill,
+//   relation: { ciudad: delta },
+//   mod: { stat, value, months, label }  -> modificador temporal mensual
+//        stat: money | wasteCap | wasteGen | energyDemand | energyProd | pollution | approval | growth
+//
+// petition: true -> la escribe una comunidad, a mano, y llega en un sobre pequeño.
+//   `from` acepta {barrio} y {vereda}, que se reemplazan por nombres al azar.
+export const POLICIES = {
+  impuesto_alza: {
+    from: 'Secretaría de Hacienda',
+    title: 'Proyecto de acuerdo: alza del 10% en el impuesto predial',
+    body: 'Hacienda advierte que el recaudo no alcanza para las obras que el municipio necesita y propone subir la tarifa del predial. El Concejo ya lo aprobó en segundo debate; solo falta su firma.',
+    approveText: 'Recaudo +10% permanente. Molestia inmediata (-5 de aprobación) y descontento mientras dure.',
+    rejectText: 'Todo sigue igual. Hacienda seguirá insistiendo.',
+    approve: { taxRate: 0.1, approval: -5 },
+    reject: {},
+    cond: (s) => s.taxRate < 1.35,
+  },
+  impuesto_rebaja: {
+    from: 'Bancada ciudadana del Concejo',
+    title: 'Proyecto de acuerdo: alivio tributario del 10%',
+    body: 'Varios concejales proponen bajar el predial para aliviar a las familias. Es popular, pero el hueco fiscal lo paga la alcaldía.',
+    approveText: 'Recaudo -10% permanente. Aprobación +4 inmediata y ciudadanos más contentos.',
+    rejectText: 'Los concejales lo cuentan en la radio (-1 de aprobación).',
+    approve: { taxRate: -0.1, approval: 4 },
+    reject: { approval: -1 },
+    cond: (s) => s.taxRate > 0.75,
+  },
+  festival: {
+    from: 'Secretaría de Cultura',
+    title: 'Solicitud de recursos: Festival de la Cosecha',
+    body: 'La fiesta tradicional del pueblo necesita financiación municipal: tarima, orquesta y pólvora (controlada, prometen).',
+    approveText: 'Cuesta $15.000. Aprobación +4.',
+    rejectText: 'Los organizadores se quejan en la emisora local (-1 de aprobación).',
+    approve: { money: -15000, approval: 4 },
+    reject: { approval: -1 },
+  },
+  sindicato_aseo: {
+    from: 'Sindicato de Trabajadores de Aseo',
+    title: 'Pliego de peticiones',
+    body: 'Los recolectores de basura exigen un aumento salarial. Si no hay acuerdo, anuncian paro a partir del próximo mes.',
+    approveText: 'Gastos de funcionamiento +$1.500/mes para siempre. Aprobación +1.',
+    rejectText: 'Paro de 2 meses: la capacidad de recolección cae 35 t/mes. Aprobación -3.',
+    approve: { expenses: 1500, approval: 1 },
+    reject: { approval: -3, mod: { stat: 'wasteCap', value: -35, months: 2, label: 'Paro de recolectores' } },
+  },
+  separacion_fuente: {
+    from: 'Secretaría de Educación',
+    title: 'Programa de separación en la fuente',
+    body: 'Campaña en colegios y barrios para separar los residuos en casa. Reduce la basura que llega al relleno.',
+    approveText: 'Cuesta $8.000. La basura generada baja 7 t/mes durante 12 meses.',
+    rejectText: 'Sin cambios.',
+    approve: { money: -8000, mod: { stat: 'wasteGen', value: -7, months: 12, label: 'Separación en la fuente' } },
+    reject: {},
+  },
+  pico_placa: {
+    from: 'Secretaría de Movilidad',
+    title: 'Decreto de restricción vehicular',
+    body: 'Prohibir la circulación de vehículos particulares según el último dígito de la placa, dos días por semana.',
+    approveText: 'Contaminación -5 durante 12 meses. Los conductores se enojan (-3 de aprobación).',
+    rejectText: 'Sin cambios.',
+    approve: { approval: -3, mod: { stat: 'pollution', value: -5, months: 12, label: 'Restricción vehicular' } },
+    reject: {},
+    cond: (s) => s.pollution > 18,
+  },
+  ampliar_vertedero: {
+    from: 'Empresa Municipal de Aseo',
+    title: 'Ampliación de emergencia del vertedero municipal',
+    body: 'Se puede abrir una celda adicional en el vertedero viejo. Es una solución temporal y nada elegante.',
+    approveText: 'Cuesta $30.000. El vertedero viejo gana 35 t/mes de capacidad (que se seguirá agotando). Contaminación +3.',
+    rejectText: 'Sin cambios.',
+    approve: { money: -30000, oldLandfill: 35, pollution: 3 },
+    reject: {},
+    cond: (s) => s.oldLandfill < 60,
+  },
+  racionamiento: {
+    from: 'Empresa de Energía Municipal',
+    title: 'Racionamiento programado de energía',
+    body: 'Cortes programados de dos horas diarias por sectores, para evitar apagones descontrolados.',
+    approveText: 'Demanda de energía -10 MW durante 4 meses. Aprobación -2.',
+    rejectText: 'Sin cambios.',
+    approve: { approval: -2, mod: { stat: 'energyDemand', value: -10, months: 4, label: 'Racionamiento programado' } },
+    reject: {},
+  },
+  concesion_alumbrado: {
+    from: 'Inversiones Lumen S.A.',
+    title: 'Propuesta de concesión del alumbrado público',
+    body: 'Una empresa privada ofrece pagar por adelantado la concesión del alumbrado durante 12 meses. Cobrará la tarifa directamente a los ciudadanos.',
+    approveText: 'Recibe $60.000 hoy. Los ciudadanos pagarán más en la factura: descontento durante 12 meses.',
+    rejectText: 'Sin cambios.',
+    approve: { money: 60000, mod: { stat: 'approval', value: -5, months: 12, label: 'Concesión del alumbrado' } },
+    reject: {},
+  },
+
+  // --- Peticiones ciudadanas (escritas a mano) ---
+  jac_via: {
+    petition: true,
+    from: 'Junta de Acción Comunal del barrio {barrio}',
+    title: 'Petición: arreglo de la vía principal del barrio',
+    body: 'Respetado señor(a) alcalde(sa): los huecos de la calle principal ya se tragaron dos motos y la buseta no quiere entrar. Le pedimos con todo respeto que mande a pavimentar. Los vecinos ponemos la mano de obra.',
+    approveText: 'Cuesta $12.000. Aprobación +3.',
+    rejectText: 'La junta se siente ignorada (-2 de aprobación).',
+    approve: { money: -12000, approval: 3 },
+    reject: { approval: -2 },
+  },
+  jac_parque_infantil: {
+    petition: true,
+    from: 'Madres comunitarias del barrio {barrio}',
+    title: 'Petición: columpios para el lote baldío',
+    body: 'Los niños del barrio juegan entre escombros. Pedimos unos columpios y un rodadero en el lote de la esquina. Ya lo limpiamos nosotras mismas.',
+    approveText: 'Cuesta $6.000. Aprobación +2.',
+    rejectText: 'Aprobación -1.',
+    approve: { money: -6000, approval: 2 },
+    reject: { approval: -1 },
+  },
+  alumbrado_vereda: {
+    petition: true,
+    from: 'Campesinos de la vereda {vereda}',
+    title: 'Petición: alumbrado público para la vereda',
+    body: 'En la vereda seguimos alumbrando con velas y linternas. Pedimos que lleguen los postes de luz, aunque sea hasta la escuela.',
+    approveText: 'Cuesta $9.000 y aumenta la demanda de energía en 2 MW para siempre. Aprobación +3.',
+    rejectText: 'Aprobación -2.',
+    approve: { money: -9000, approval: 3, mod: { stat: 'energyDemand', value: 2, months: 999, label: 'Alumbrado veredal' } },
+    reject: { approval: -2 },
+  },
+  transporte_escolar: {
+    petition: true,
+    from: 'Padres de familia de la escuela de la vereda {vereda}',
+    title: 'Petición: transporte escolar',
+    body: 'Nuestros hijos caminan dos horas para llegar a la escuela, y en invierno el camino se vuelve un barrizal. Pedimos una ruta escolar.',
+    approveText: 'Cuesta $4.000/mes durante 6 meses. Aprobación +3.',
+    rejectText: 'Aprobación -2.',
+    approve: { approval: 3, mod: { stat: 'money', value: -4000, months: 6, label: 'Ruta escolar veredal' } },
+    reject: { approval: -2 },
+  },
+  musica_parque: {
+    petition: true,
+    from: 'Colectivo juvenil del barrio {barrio}',
+    title: 'Petición: permiso para un concierto en el parque',
+    body: 'Queremos hacer un concierto de bandas del pueblo en el parque principal, un sábado hasta las diez de la noche. Nosotros organizamos todo, solo pedimos el permiso y la tarima.',
+    approveText: 'Cuesta $3.000. Aprobación +2, contaminación +1 (ruido y basura).',
+    rejectText: 'Los jóvenes se quejan en redes (-1 de aprobación).',
+    approve: { money: -3000, approval: 2, pollution: 1 },
+    reject: { approval: -1 },
+  },
+  quebrada_limpieza: {
+    petition: true,
+    from: 'Vecinos de la quebrada del barrio {barrio}',
+    title: 'Petición: limpieza de la quebrada',
+    body: 'La quebrada está llena de basura y cuando llueve se desborda y se nos mete a las casas. Pedimos una jornada de limpieza y canalización.',
+    approveText: 'Cuesta $10.000. Contaminación -3 y aprobación +2.',
+    rejectText: 'Aprobación -2.',
+    approve: { money: -10000, pollution: -3, approval: 2 },
+    reject: { approval: -2 },
+  },
+};
+
+export const BARRIOS = ['La Esperanza', 'El Carmen', 'San Judas', 'Villa Nueva', 'Los Almendros', 'El Porvenir', 'La Floresta', 'Santa Ana', 'El Bosque', 'Las Brisas'];
+export const VEREDAS = ['El Guamo', 'La Palma', 'Alto Bonito', 'Peñitas', 'El Retiro', 'La Cristalina', 'Pueblo Viejo', 'Las Mercedes'];
