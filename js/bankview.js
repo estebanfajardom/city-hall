@@ -134,7 +134,7 @@ export function bankHTML(state, form, confirmId = null) {
       <button class="btn" type="submit">${T('Cotizar', 'Get quotes')}</button>
     </form>
     <p class="small">${T(
-      'Cada banco ajusta el plazo al más cercano que maneje. Ojo: un plazo más largo baja la cuota pero sube los <b>intereses totales</b>; y lo que importa es la plata que <b>le llega a caja</b>.',
+      'Cada banco ajusta el plazo al más cercano que maneje. Tenga en cuenta que un plazo más largo baja la cuota pero sube los <b>intereses totales</b>, y que lo que importa es el dinero que <b>le llega a caja</b>.',
       'Each bank adjusts the term to the closest one it offers. Careful: a longer term lowers the payment but raises the <b>total interest</b>; and what matters is the <b>cash you actually receive</b>.',
     )}</p>
     <div class="offers">${cards}</div>
@@ -147,7 +147,7 @@ export function bankHTML(state, form, confirmId = null) {
         <dt>Periodo de gracia</dt><dd>Meses en que solo se pagan intereses, sin abonar a la deuda. Alivia la caja al principio, pero encarece un poco el total.</dd>
         <dt>Cuota fija (francés)</dt><dd>Paga lo mismo todos los meses. Al principio casi todo es interés.</dd>
         <dt>Abono constante (alemán)</dt><dd>Abona lo mismo a la deuda cada mes, así que la cuota empieza alta y va bajando. Se pagan menos intereses en total.</dd>
-        <dt>Semáforo</dt><dd>Inspirado en la Ley 358 de 1997: si los intereses se comen más del 40% del ahorro operacional o la deuda supera el 80% de los ingresos, los bancos serios dejan de prestar.</dd>`,
+        <dt>Semáforo</dt><dd>Inspirado en la Ley 358 de 1997: si los intereses consumen más del 40% del ahorro operacional o la deuda supera el 80% de los ingresos, los bancos serios dejan de prestar.</dd>`,
         `<dt>APR (effective annual rate)</dt><dd>What the loan really costs over a year, with interest on interest. It's the way to compare rates.</dd>
         <dt>IBR</dt><dd>The market's benchmark rate. Banks charge the IBR plus a margin. It moves every month.</dd>
         <dt>Usury limit</dt><dd>The legal cap: nobody can charge more. Non-bank lenders tend to sit just below it.</dd>

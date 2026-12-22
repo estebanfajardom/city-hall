@@ -24,7 +24,7 @@ export const POLICIES = {
   impuesto_rebaja: {
     from: { es: 'Bancada ciudadana del Concejo', en: 'Citizens\' caucus of the Council' },
     title: { es: 'Proyecto de acuerdo: alivio tributario del 10%', en: 'Draft ordinance: 10% tax relief' },
-    body: { es: 'Varios concejales proponen bajar el predial para aliviar a las familias. Es popular, pero el hueco fiscal lo paga la alcaldía.', en: 'Several council members propose cutting the property tax to help families. It\'s popular, but City Hall pays for the fiscal gap.' },
+    body: { es: 'Varios concejales proponen bajar el predial para aliviar a las familias. Es popular, pero el faltante fiscal lo asume la alcaldía.', en: 'Several council members propose cutting the property tax to help families. It\'s popular, but City Hall pays for the fiscal gap.' },
     approveText: { es: 'Recaudo -10% permanente. Aprobación +4 inmediata y ciudadanos más contentos.', en: 'Permanent -10% revenue. Immediate +4 approval and happier citizens.' },
     rejectText: { es: 'Los concejales lo cuentan en la radio (-1 de aprobación).', en: 'The council members tell everyone on the radio (-1 approval).' },
     approve: { taxRate: -0.1, approval: 4 },

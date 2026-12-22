@@ -454,7 +454,7 @@ export function setupHTML(saved, defaults) {
       <span class="field-label">${T('Dificultad', 'Difficulty')}</span>
       <div class="choices">${diffs}</div>
       <label class="tut-toggle"><span class="switch"><input type="checkbox" name="tutorial" ${defaults.tutorial ? 'checked' : ''}><i></i></span>
-        <span><b>${T('Recorrido guiado', 'Guided tour')}</b><small>${T('Le muestran el despacho paso a paso. Recomendado la primera vez.', "You'll be shown around the office step by step. Recommended the first time.")}</small></span></label>
+        <span><b>${T('Recorrido guiado', 'Guided tour')}</b><small>${T('Le muestran el despacho paso a paso en un municipio de práctica. Recomendado la primera vez.', "You'll be shown around the office step by step in a practice town. Recommended the first time.")}</small></span></label>
       <button class="btn-sign" type="submit">${T('Asumir el cargo', 'Take office')}</button>
     </form>
     <p class="credit">${creditHTML()}</p>
@@ -490,6 +490,21 @@ export function optionsHTML(settings, inGame) {
     </div>
     <p class="credit">${creditHTML()}</p>
     ${privacyHTML()}
+  </div>`;
+}
+
+// Al terminar el tutorial (recorrido guiado) (si alcanzó a hacer algo en él)
+export function practiceEndHTML(state) {
+  const city = `<b>${esc(state.cityName)}</b>`;
+  return `<div class="title-card practice-end">
+    <div class="title-seal">✎</div>
+    <h2>${T('Fin del tutorial', 'End of the tutorial')}</h2>
+    <p>${T(
+      'Villa del Ensayo era un municipio de práctica: lo que firmó, rechazó o pidió prestado allá no cuenta.',
+      'Villa del Ensayo was a practice town: whatever you signed, rejected or borrowed there does not count.',
+    )}</p>
+    <p>${T(`Ahora sí, este es su despacho en ${city}. Cada sello cuenta.`, `Now for real, this is your office in ${city}. Every stamp counts.`)}</p>
+    <div class="title-actions"><button class="btn-sign" data-close>${T('Empezar de verdad', 'Start for real')}</button></div>
   </div>`;
 }
 

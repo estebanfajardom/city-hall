@@ -126,6 +126,21 @@ export function newGame(options = {}) {
   return state;
 }
 
+// Tutorial: siempre la misma partida de práctica para todo el mundo (semilla fija, municipio
+// ficticio), aparte de la partida de verdad. Los documentos se ordenan para que el recorrido enseñe
+// lo que tiene que enseñar: carta de bienvenida, licencia con estudio de suelos MENTIROSO, convenio,
+// licencia honesta y petición. tests/tutorial.test.js vigila que siga así si cambia la generación.
+export const TUTORIAL = { seed: 1, cityName: 'Villa del Ensayo', difficulty: 'normal' };
+
+export function tutorialGame({ honorific = 'alcalde', months = 24 } = {}) {
+  const s = newGame({ ...TUTORIAL, honorific, months });
+  const tileOf = (d) => s.map.tiles.find((t) => t.x === d.x && t.y === d.y);
+  const lies = (d) => d.kind === 'proposal' && d.claimedTerrain !== tileOf(d).terrain;
+  const rank = (d) => (d.kind === 'letter' ? 0 : lies(d) ? 1 : d.kind === 'trade' ? 2 : d.kind === 'proposal' ? 3 : 4);
+  s.inbox.sort((a, b) => rank(a) - rank(b));
+  return s;
+}
+
 export function withRng(state, fn) {
   const r = new Rng(state.rngState);
   const out = fn(r);
@@ -153,7 +168,7 @@ export function canApprove(state, doc) {
       return { ok: false, msg: T(`El sector ${where} ya está ocupado. Reubique la obra o recházela.`, `Sector ${where} is already taken. Relocate the project or reject it.`) };
     }
     if (state.money < doc.cost) {
-      return { ok: false, msg: T('La Tesorería no tiene fondos para este presupuesto. ¿Y si llama al banco?', "The Treasury can't cover this budget. How about calling the bank?") };
+      return { ok: false, msg: T('La Tesorería no tiene fondos para este presupuesto. Puede solicitar un crédito al banco.', "The Treasury can't cover this budget. How about calling the bank?") };
     }
   }
   if (doc.kind === 'policy') {

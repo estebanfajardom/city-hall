@@ -99,7 +99,7 @@ export const BANK_TYPES = {
     lights: ['verde', 'amarillo'],
     yellowSurcharge: 2,
     minAmount: 5000,
-    pitch: { es: 'Para tapar huecos de caja: rápido y a máximo 6 meses. Sale caro si se usa para financiar obras.', en: 'To plug cash gaps: fast and for 6 months at most. Expensive if used to fund public works.' },
+    pitch: { es: 'Para cubrir faltantes de caja: rápido y a máximo 6 meses. Resulta caro si se usa para financiar obras.', en: 'To plug cash gaps: fast and for 6 months at most. Expensive if used to fund public works.' },
   },
   financiera: {
     kind: { es: 'Financiera no bancaria', en: 'Non-bank lender' },

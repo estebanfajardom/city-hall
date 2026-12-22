@@ -10,7 +10,7 @@ import { TRADE_KINDS } from './data/cities.js';
 import { cityName as randomCityName } from './data/names.js';
 import { computeBalance } from './economy.js';
 import { debtIndicators, lightName } from './banking.js';
-import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML } from './views.js';
+import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML } from './views.js';
 import { bankHTML } from './bankview.js';
 import { roomSVG, updateClock } from './room.js';
 import { money, signedMoney, num, esc } from './format.js';
@@ -19,7 +19,7 @@ import { loadSettings, saveSettings } from './settings.js';
 import { setBusVolume } from './audio.js';
 import { music } from './music.js';
 import { sfx } from './sfx.js';
-import { initTutorial, resumeTutorial, startTutorial, refreshTutorial } from './tutorial.js';
+import { initTutorial, resumeTutorial, refreshTutorial } from './tutorial.js';
 import { T, tr, setLang, getLang, defaultLang } from './i18n.js';
 import { track, endCause } from './analytics.js';
 
@@ -33,6 +33,10 @@ const play = (el, frames, opts) => {
 const mobile = () => window.matchMedia('(max-width: 900px)').matches;
 
 let state = null; // partida en juego (null en la pantalla de inicio)
+// Tutorial (recorrido guiado): mientras dura, `state` es la partida de práctica de siempre
+// (G.tutorialGame: municipio ficticio, igual para todos) y la partida de verdad espera aquí intacta.
+// Al terminar (o saltar) el recorrido se bota la de práctica.
+let real = null;
 let backdrop = null; // partida de muestra para pintar el despacho detrás del menú
 let settings = loadSettings();
 let hover = null;
@@ -51,15 +55,83 @@ export function boot() {
   bindOnce();
   initTutorial({
     getState: () => state,
-    save: () => state && Save.save(state),
+    save: () => persist(),
     onDone: (result, step) => {
       settings.tutorialDone = true;
       saveSettings(settings);
       track('tutorial_end', { result, step });
+      if (real) endPractice();
     },
   });
   setInterval(() => updateClock(document), 20000);
   showSetup();
+}
+
+/** Guarda la partida de verdad (en el tutorial, solo le copia el avance del recorrido; nunca la de práctica). */
+function persist() {
+  if (real) {
+    real.tutorial = state?.tutorial ? { ...state.tutorial } : null;
+    Save.save(real);
+  } else if (state) Save.save(state);
+}
+
+/** Arma la partida de práctica para la partida real `r` (que ya tiene `r.tutorial`). */
+function enterPractice(r) {
+  real = r;
+  state = G.tutorialGame({ honorific: r.honorific, months: r.maxMonths });
+  state.tutorial = { ...r.tutorial };
+}
+
+function practiceFlag() {
+  let el = $('#practice-flag');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'practice-flag';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `<b>${T('Tutorial', 'Tutorial')}</b> ${T('Nada de lo que haga durante el tutorial cuenta', 'Nothing you do during the tutorial counts')}`;
+  el.classList.toggle('hidden', !real);
+  document.body.classList.toggle('practice', !!real);
+}
+
+/** Recorrido desde Opciones a mitad de partida: también en la partida de práctica. */
+function replayTutorial() {
+  if (!state || real || state.status) return;
+  state.tutorial = { step: 0 };
+  enterPractice(state);
+  persist();
+  pickMode = false;
+  counterOpen = false;
+  hover = null;
+  bankConfirm = null;
+  practiceFlag();
+  music.setSeed(state.music.seed);
+  paintRoom(state);
+  renderAll();
+  resumeTutorial();
+}
+
+function endPractice() {
+  state = real;
+  real = null;
+  state.tutorial = null;
+  Save.save(state);
+  pickMode = false;
+  counterOpen = false;
+  hover = null;
+  bankConfirm = null;
+  practiceFlag();
+  renderAll();
+  music.setSeed(state.music.seed);
+  paintRoom(state);
+  // Siempre se avisa: el despacho cambia del municipio de práctica al de verdad
+  openModal('practice-end', practiceEndHTML(state), (root) =>
+    root.querySelector('[data-close]').addEventListener('click', () => {
+      sfx.paper();
+      closeModal();
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -88,6 +160,7 @@ function changeLanguage(lang, redrawModal) {
   const s = state || backdrop;
   if (s) paintRoom(s);
   if (state) renderAll();
+  practiceFlag();
   refreshTutorial();
   redrawModal();
 }
@@ -150,14 +223,18 @@ function paintRoom(s) {
 }
 
 function startWith(s) {
-  state = s;
+  // Recorrido pendiente: se juega en la partida de práctica y la real queda aparte
+  real = null;
+  if (s.tutorial && !s.status) enterPractice(s);
+  else state = s;
+  practiceFlag();
   pickMode = false;
   counterOpen = false;
   hover = null;
   bankConfirm = null;
   document.body.classList.remove('backdrop');
-  music.setSeed(s.music.seed);
-  paintRoom(s);
+  music.setSeed(state.music.seed);
+  paintRoom(state);
   renderAll();
   if (state.status) showEnding();
   else if (state.phase === 'report' && state.lastReport) showReport(state.lastReport);
@@ -166,6 +243,8 @@ function startWith(s) {
 
 function showSetup(keep = null) {
   state = null;
+  real = null; // el avance del recorrido ya quedó guardado en la partida real
+  practiceFlag();
   resumeTutorial(); // sin partida: esconde el recorrido
   const saved = Save.load();
   const canContinue = saved && !saved.status ? saved : null;
@@ -274,7 +353,7 @@ function bindOnce() {
     if (r.ok) {
       sfx.pen();
       pickMode = false;
-      Save.save(state);
+      persist();
       toggleMap(false);
       renderAll();
     } else sfx.nope();
@@ -410,7 +489,7 @@ async function takeDoc() {
   const from = $('#inbox .tray-stack .ct:last-child');
   const doc = G.takeNext(state);
   counterOpen = false;
-  Save.save(state);
+  persist();
 
   if (motion() && from) {
     sfx.paper();
@@ -517,7 +596,7 @@ async function stampAndSend(action, payload) {
   busy = false;
   counterOpen = false;
   pickMode = false;
-  Save.save(state);
+  persist();
   renderAll();
   if (motion()) $('#outbox .tray-stack')?.animate([{ transform: 'translateY(-6px)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
   if (msg) toast(msg.text, msg.tone);
@@ -525,9 +604,13 @@ async function stampAndSend(action, payload) {
 
 async function endMonth() {
   if (busy || !state || state.desk || state.inbox.length || state.phase !== 'desk') return;
+  if (real) {
+    sfx.nope();
+    return toast(T('Es el tutorial: el mes no se cierra. Termine el tutorial y empieza la partida de verdad.', "It's the tutorial: the month doesn't close. Finish the tutorial to start for real."), 'bad');
+  }
   sfx.pen();
   const report = G.endMonth(state);
-  Save.save(state);
+  persist();
   track('month_end', { difficulty: state.difficulty, month: report.month, approval: Math.round(state.approval) });
   if (state.status) {
     track('game_end', {
@@ -802,10 +885,10 @@ function openBank() {
         bankConfirm = null;
         toast(r.msg, r.ok ? 'good' : 'bad');
         if (r.ok) {
-          track('loan_taken', { bank_type: r.loan.type, term: r.loan.term });
+          if (!real) track('loan_taken', { bank_type: r.loan.type, term: r.loan.term });
           sfx.stamp();
           setTimeout(() => sfx.coins(), 250);
-          Save.save(state);
+          persist();
           renderAll();
         } else sfx.nope();
       } else if (t.dataset.prepay) {
@@ -813,7 +896,7 @@ function openBank() {
         toast(r.msg, r.ok ? 'good' : 'bad');
         if (r.ok) {
           sfx.coins();
-          Save.save(state);
+          persist();
           renderAll();
         } else sfx.nope();
       }
@@ -858,7 +941,7 @@ function showOptions(inGame) {
       if (e.target.closest('[data-close]')) back();
       if (e.target.closest('[data-tutorial]')) {
         closeModal();
-        startTutorial();
+        replayTutorial();
       }
       if (e.target.closest('[data-menu]')) {
         closeModal();
@@ -875,7 +958,7 @@ function showReport(report) {
       closeModal();
       if (state.status) return showEnding();
       G.startMonth(state);
-      Save.save(state);
+      persist();
       sfx.paper();
       renderAll();
     });

@@ -103,6 +103,7 @@ assets/fonts/          woff2 + licencias
 tests/simulacion.test.js     Partidas al azar + todo lo que se dibuja en es/en
 tests/partidas-viejas.test.js  Partidas reales de la v0.2 (tests/fixtures) cargadas y jugadas
 tests/musica.test.js         Cambios de ánimo de la música
+tests/tutorial.test.js       El tutorial: igual para todos y con los documentos que enseñan
 dev/musica.html        Banco de pruebas para escuchar la música (no enlazado desde el juego)
 ```
 
@@ -167,7 +168,7 @@ Los datos (obras, decretos, tipos de banco) **no** se guardan en el estado: se r
 
 ### Dificultad y duración (data/difficulty.js)
 - Duración: 12, 24 (recomendada), 36 o 48 meses (periodo completo).
-- Dificultades: **Tranquilo, Normal, Difícil, Pesadilla**. Cambian: plata inicial, aprobación inicial,
+- Dificultades: **Tranquilo, Normal, Difícil, Pesadilla**. Cambian: dinero inicial, aprobación inicial,
   vertedero viejo y su desgaste, probabilidad de mentira de contratistas, probabilidad de creciente,
   flexibilidad de los vecinos, ajuste de tasas bancarias (puntos), multiplicador de costos de obras,
   impuesto por habitante, crecimiento, meta de aprobación al final, umbral de quiebra y de revocatoria.
@@ -271,8 +272,24 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   se saltan (p. ej. "Negociar" si el documento no es licencia/convenio). Se ofrece al crear partida
   (activado mientras `settings.tutorialDone` sea falso) y se repite desde Opciones. El avance se
   guarda en `state.tutorial = { step }` (null = terminado).
+- **El recorrido no afecta la partida** (pedido del dueño: los jugadores creían que era para "darle
+  sí a todo" y luego se arruinaban). Se juega en un municipio de práctica, **igual para todo el
+  mundo**: `G.tutorialGame()` = `newGame` con semilla fija (`TUTORIAL` en game.js: "Villa del
+  Ensayo", Normal; solo toma el trato y la duración del jugador) y la bandeja ordenada: carta →
+  licencia con estudio de suelos mentiroso (parque eólico que dice vega fértil y es bosque) →
+  convenio → licencia honesta → petición. `tests/tutorial.test.js` vigila que siga así; si la
+  generación cambia y falla, buscar otra semilla que cumpla. En `ui.js`, mientras hay recorrido,
+  `state` es la de práctica y la partida real espera en `real`; `persist()` guarda siempre la real
+  (solo le copia el paso del recorrido). Cerrar el mes está bloqueado. Al terminar o saltar,
+  `endPractice()` vuelve a la real (repinta despacho y música) y muestra "Fin del tutorial · Villa del
+  Ensayo era un municipio de práctica… este es su despacho en X". Cinta roja arriba: "TUTORIAL · Nada
+  de lo que haga durante el tutorial cuenta". Si recarga en pleno recorrido, la práctica se rehace.
+  Al jugador se le dice **"tutorial"**, no "simulacro".
 - Todo el texto del juego en español, tratando al jugador de "usted" (en el chat con el dueño, en
-  cambio, se le trata de vos/tú). En inglés: "Mr. Mayor" / "Madam Mayor".
+  cambio, se le trata de vos/tú). En inglés: "Mr. Mayor" / "Madam Mayor". Registro: formal pero no
+  acartonado; nada de coloquialismos en la voz de la Alcaldía, los bancos o la secretaria ("dinero",
+  no "plata"; "resulta caro", no "sale caro"). Las peticiones escritas a mano por los vecinos sí
+  pueden sonar populares (son ellos hablando).
 - La pantalla de inicio explica el guardado: la partida se guarda sola en `localStorage` de ESE navegador y dispositivo (no pasa a otro navegador/equipo, ni sobrevive al modo incógnito o a borrar datos), y empezar una nueva reemplaza la guardada. El dueño no sabía que había autoguardado: mantener ese aviso claro.
 - Esquina inferior izquierda (escritorio, no en celular): `v0.3.0 · Creado por Esteban Fajardo`; la
   misma línea aparece al pie de la pantalla de inicio, de Opciones y del final.
@@ -359,6 +376,10 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
     Fajardo" en una esquina.
 24. Analítica: Vercel Web Analytics + Google Analytics 4 con eventos del juego, anónimos, con una nota
     sencilla en inicio y Opciones en vez de banner de cookies.
+25. El recorrido guiado es un tutorial en un municipio de práctica fijo (Villa del Ensayo), igual
+    para todos y aparte de la partida: nada de lo que se haga en él cuenta.
+26. Texto más formal: "dinero" en vez de "plata" y sin coloquialismos (salvo en las peticiones de los
+    vecinos).
 
 ## 10. Estado actual y próximos pasos
 

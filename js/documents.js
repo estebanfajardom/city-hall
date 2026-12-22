@@ -88,7 +88,7 @@ function welcomeLetter(state, rng) {
           '1. Cada mes llegan documentos a la bandeja de entrada. Tómelos uno por uno, léalos y séllelos: APROBADO o RECHAZADO.',
           '2. Las licencias de construcción indican un sector del plano (por ejemplo, C4). Verifique el terreno usted mismo: los contratistas no siempre dicen la verdad en sus estudios de suelos, y algunos mienten más que otros. Si el sitio no le convence, puede REUBICAR la obra (cuesta un 10% más).',
           '3. Los convenios con municipios vecinos permiten vender o comprar energía, y recibir o enviar basura. Si el precio no le gusta, mande una CONTRAOFERTA... sin abusar: los vecinos se ofenden.',
-          '4. Si necesita plata, levante el teléfono: Hacienda lo comunica con los bancos. Compare bien, que no todos cobran lo mismo, y cuide el semáforo de endeudamiento.',
+          '4. Si necesita dinero, levante el teléfono: Hacienda lo comunica con los bancos. Compare bien, porque no todos cobran lo mismo, y cuide el semáforo de endeudamiento.',
           '5. Cuando la bandeja quede vacía, firme el cierre del mes y lea el periódico.',
           `Dos asuntos urgentes: el vertedero municipal está a punto de colapsar y la demanda de energía crece con la población. Su periodo dura ${state.maxMonths} meses; al final, la gente vota.`,
         ];

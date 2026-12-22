@@ -18,8 +18,8 @@ const STEPS = [
     text: (s) => {
       const sec = s.staff.secretary;
       return T(
-        `Soy ${esc(sec.name)}, ${sec.female ? 'su secretaria' : 'su secretario'} privad${sec.female ? 'a' : 'o'}. Antes de que empiece a firmar, permítame mostrarle la oficina. Es un minuto.`,
-        `I'm ${esc(sec.name)}, your private secretary. Before you start signing, allow me to show you around the office. It'll only take a minute.`,
+        `Soy ${esc(sec.name)}, ${sec.female ? 'su secretaria' : 'su secretario'} privad${sec.female ? 'a' : 'o'}. Antes de que empiece a firmar, permítame mostrarle la oficina. Es un minuto.<br><br><b>Esto es un tutorial</b> en un municipio de práctica: apruebe, rechace o pida créditos sin miedo, porque nada de esto cuenta. Al terminar pasa a su despacho de verdad.`,
+        `I'm ${esc(sec.name)}, your private secretary. Before you start signing, allow me to show you around the office. It'll only take a minute.<br><br><b>This is a tutorial</b> in a practice town: approve, reject or borrow without fear, none of it counts. When we're done you'll move to your real office.`,
       );
     },
   },
@@ -28,7 +28,7 @@ const STEPS = [
     title: () => T('La libreta de la Tesorería', 'The Treasury ledger'),
     text: (s) =>
       T(
-        `Aquí está el pulso de ${esc(s.cityName)}: plata en caja, deuda, población, aprobación, contaminación, energía y basura. La rayita negra en la barra de aprobación es la meta (${s.rules.electionTarget}%): llegue a ella al final del periodo y su movimiento gana las elecciones.`,
+        `Aquí está el pulso de ${esc(s.cityName)}: dinero en caja, deuda, población, aprobación, contaminación, energía y basura. La línea negra en la barra de aprobación es la meta (${s.rules.electionTarget}%): llegue a ella al final del periodo y su movimiento gana las elecciones.`,
         `Here is the pulse of ${esc(s.cityName)}: cash on hand, debt, population, approval, pollution, energy and waste. The little black line on the approval bar is the target (${s.rules.electionTarget}%): reach it by the end of your term and your movement wins the election.`,
       ),
   },
@@ -54,7 +54,7 @@ const STEPS = [
     title: () => T('Sobre su escritorio', 'On your desk'),
     text: () =>
       T(
-        'Las licencias llegan en sobre de manila; los convenios de otros municipios, con lacre; los memorandos de su gabinete, en carpeta; y las peticiones de la gente, escritas a mano. Léalos con calma: aquí nadie lo apura.',
+        'Las licencias llegan en sobre de manila; los convenios de otros municipios, con lacre; los memorandos de su gabinete, en carpeta; y las peticiones de la gente, escritas a mano. Léalos con calma: aquí nadie lo apresura.',
         "Permits come in manila envelopes; agreements from other towns, with a wax seal; memos from your cabinet, in a folder; and petitions from the people, handwritten. Read them calmly: nobody's rushing you here.",
       ),
     skip: (s) => !s.desk,
@@ -113,7 +113,7 @@ const STEPS = [
     title: () => T('El teléfono de Hacienda', 'The Treasury phone'),
     text: () =>
       T(
-        '¿Falta plata? Levante el teléfono: seis bancos le cotizan y usted compara tasa, cuota, plazo y costo total. Cuide el semáforo de endeudamiento: en rojo solo le prestan los agiotistas.',
+        '¿Le falta dinero? Levante el teléfono: seis bancos le cotizan y usted compara tasa, cuota, plazo y costo total. Cuide el semáforo de endeudamiento: en rojo solo le prestan los agiotistas.',
         'Short on money? Pick up the phone: six banks will quote you and you compare rate, payment, term and total cost. Watch the debt traffic light: on red, only loan sharks will lend to you.',
       ),
   },
@@ -131,8 +131,8 @@ const STEPS = [
     title: () => T('El cierre del mes', 'Closing the month'),
     text: (s) =>
       T(
-        `Cuando la bandeja quede vacía, firme el cierre del mes y al otro día El Heraldo le contará cómo le fue. Eso es todo, ${honor(s)}. El municipio es suyo.`,
-        `When the inbox is empty, sign the month-end close and the next day the Herald will tell you how it went. That's all, ${honor(s)}. The town is yours.`,
+        `Cuando la bandeja quede vacía, firme el cierre del mes y al otro día El Heraldo le contará cómo le fue. Eso es todo, ${honor(s)}. Al cerrar esta nota termina el tutorial y empieza su gestión de verdad.`,
+        `When the inbox is empty, sign the month-end close and the next day the Herald will tell you how it went. That's all, ${honor(s)}. When you close this note the tutorial ends and your term begins for real.`,
       ),
     last: true,
   },

@@ -18,7 +18,7 @@ export const DIFFICULTIES = {
   facil: {
     label: { es: 'Tranquilo', en: 'Relaxed' },
     desc: {
-      es: 'Para conocer el despacho. Más plata, contratistas más honestos y bancos más amables.',
+      es: 'Para conocer el despacho. Más dinero, contratistas más honestos y bancos más amables.',
       en: 'To get to know the office. More money, more honest contractors and friendlier banks.',
     },
     money: 300000,
@@ -39,7 +39,7 @@ export const DIFFICULTIES = {
   normal: {
     label: { es: 'Normal', en: 'Normal' },
     desc: {
-      es: 'La experiencia pensada: hay que decidir con cabeza, pero se perdonan errores.',
+      es: 'La experiencia pensada: hay que decidir con criterio, pero se perdonan errores.',
       en: 'The intended experience: you have to think things through, but mistakes are forgiven.',
     },
     money: 220000,
@@ -60,7 +60,7 @@ export const DIFFICULTIES = {
   dificil: {
     label: { es: 'Difícil', en: 'Hard' },
     desc: {
-      es: 'Menos plata, más mentiras, obras más caras y una ciudad que crece rápido. Hay que planear.',
+      es: 'Menos dinero, más mentiras, obras más caras y una ciudad que crece rápido. Hay que planear.',
       en: 'Less money, more lies, pricier works and a fast-growing city. You need a plan.',
     },
     money: 180000,
