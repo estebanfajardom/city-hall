@@ -5,6 +5,89 @@
 // Tono: el de un periódico oficial con humor, tratando al jugador de "usted". Todo en es y en.
 export const CHANGELOG = [
   {
+    version: '0.5.0',
+    date: { es: 'Diciembre de 2026', en: 'December 2026' },
+    title: { es: 'Tierra, riesgo y papeles', en: 'Land, risk and paperwork' },
+    lead: {
+      es: 'La edición más gruesa de esta Gaceta. Cada municipio tiene ahora su geografía, sus riesgos y sus promesas. Lo nuevo llega en las partidas nuevas: la que tiene guardada sigue como estaba.',
+      en: 'The thickest edition of this Gazette yet. Every town now has its own geography, its own risks and its own promises. The new features come with new games: your saved game stays as it was.',
+    },
+    items: [
+      {
+        icon: 'folder',
+        title: { es: 'Menos papel', en: 'Less paper' },
+        text: {
+          es: 'Cada documento trae arriba una ficha con íconos: lo que cuesta y lo que da, para decidir sin leer todo. Las cartas son más cortas y los íconos son propios del juego.',
+          en: 'Every document now has a card on top with icons: what it costs and what it gives, so you can decide without reading it all. Letters are shorter, and the icons are drawn for the game.',
+        },
+      },
+      {
+        icon: 'map',
+        title: { es: 'Cada municipio, su tierra', en: 'Every town, its own land' },
+        text: {
+          es: 'Costa Caribe, costa Pacífica, valle andino, montaña con páramo y quizá un volcán, llanura o desierto. El mar ya no sale siempre, y los vecinos dependen de la geografía.',
+          en: 'Caribbean coast, Pacific coast, Andean valley, mountains with páramo and maybe a volcano, plains or desert. The sea no longer always shows up, and your neighbors depend on the geography.',
+        },
+      },
+      {
+        icon: 'wood',
+        title: { es: 'Recursos que se acaban', en: 'Resources that run out' },
+        text: {
+          es: 'Aserraderos que talan el bosque, canteras que abaratan las obras cercanas, minas y pozos que se agotan, pesca, salinas y parques solares. Lo que sobre se les vende a los vecinos.',
+          en: 'Sawmills that cut down the forest, quarries that make nearby projects cheaper, mines and wells that run dry, fishing, salt flats and solar farms. Sell what you have left over to your neighbors.',
+        },
+      },
+      {
+        icon: 'd_terremoto',
+        title: { es: 'Gestión del riesgo', en: 'Disaster response' },
+        text: {
+          es: 'En más o menos una de cada cinco partidas llega un desastre que depende del lugar: huracán, terremoto, erupción, inundación, incendio… Mande las cuadrillas en el plano antes de que se acabe el tiempo. Prevenir sale más barato.',
+          en: 'In about one game in five, a disaster strikes that depends on where you are: hurricane, earthquake, eruption, flood, wildfire… Send crews on the map before time runs out. Prevention is cheaper.',
+        },
+      },
+      {
+        icon: 'plan',
+        title: { es: 'Plan de Desarrollo', en: 'Development Plan' },
+        text: {
+          es: 'Al empezar, escoja tres promesas de campaña. En las elecciones, cada una cumplida suma y cada una incumplida resta. Escoja las que pueda cumplir.',
+          en: 'At the start, pick three campaign promises. At the election, each one kept adds votes and each one broken costs you. Pick the ones you can keep.',
+        },
+      },
+      {
+        icon: 'scissors',
+        title: { es: 'A cortar la cinta', en: 'Cut the ribbon' },
+        text: {
+          es: 'Cuando termina una obra, llega la invitación a la inauguración. Si corta la cinta justo en el centro, sale en la foto del periódico.',
+          en: 'When a project is finished, an invitation to the opening arrives. Cut the ribbon right in the middle and you make the newspaper photo.',
+        },
+      },
+      {
+        icon: 'mic',
+        title: { es: 'Rueda de prensa', en: 'Press conference' },
+        text: {
+          es: 'Después de un escándalo o un desastre, los periodistas preguntan y el reloj corre. Lo que conteste sale en el periódico; mentir con sobres en el expediente le pasa la cuenta.',
+          en: 'After a scandal or a disaster, reporters ask questions and the clock is running. What you answer ends up in the paper; lying with envelopes in your case file will cost you.',
+        },
+      },
+      {
+        icon: 'directory',
+        title: { es: 'Cuentas de cobro falsas', en: 'Forged invoices' },
+        text: {
+          es: 'Llegan cuentas de cobro, y algunas son falsas. Compare la firma, el sello, la fecha y el NIT con el Directorio antes de pagar. Rechazar una de verdad termina en demanda.',
+          en: 'Invoices arrive, and some are forged. Check the signature, the seal, the date and the tax ID against the Directory before paying. Refusing a genuine one ends in a lawsuit.',
+        },
+      },
+      {
+        icon: 'council',
+        title: { es: 'El Concejo vota', en: 'The Council votes' },
+        text: {
+          es: 'Las obras grandes y las subidas de impuestos necesitan cinco votos del Concejo. Se puede negociar con los indecisos… pero cada trato es mermelada y su integridad lo resiente.',
+          en: 'Big projects and tax increases need five Council votes. You can negotiate with the undecided… but every deal is pork-barrel politics, and your integrity takes the hit.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.4.1',
     date: { es: 'Diciembre de 2026', en: 'December 2026' },
     title: { es: 'Fe de erratas', en: 'Corrections' },

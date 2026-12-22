@@ -257,7 +257,7 @@ export function logoSVG(name, seed, size = 46) {
 }
 
 /** Sello húmedo redondo con texto alrededor. */
-export function sealSVG(text, color = '#4b3a8c', size = 110) {
+export function sealSVG(text, color = '#4b3a8c', size = 110, center = null) {
   const id = uid('sl');
   return `<svg class="seal-stamp" viewBox="0 0 120 120" width="${size}" height="${size}" aria-hidden="true">
     <defs><path id="${id}" d="M60,60 m-42,0 a42,42 0 1,1 84,0 a42,42 0 1,1 -84,0"/></defs>
@@ -265,6 +265,6 @@ export function sealSVG(text, color = '#4b3a8c', size = 110) {
     <circle cx="60" cy="60" r="31" stroke-width="1.2"/></g>
     <text font-family="Georgia, serif" font-size="9.5" font-weight="700" fill="${color}" letter-spacing="1.2">
       <textPath href="#${id}">${text.toUpperCase()} ★ </textPath></text>
-    <text x="60" y="58" text-anchor="middle" font-family="Georgia, serif" font-size="10" font-weight="700" fill="${color}">${T('DESPACHO', 'OFFICE')}</text>
+    <text x="60" y="58" text-anchor="middle" font-family="Georgia, serif" font-size="10" font-weight="700" fill="${color}">${center || T('DESPACHO', 'OFFICE')}</text>
     <text x="60" y="71" text-anchor="middle" font-family="Georgia, serif" font-size="8" fill="${color}">★ ★ ★</text></svg>`;
 }

@@ -10,6 +10,11 @@
 // petition: true -> la escribe una comunidad, a mano, y llega en un sobre pequeño.
 //   `from` acepta {barrio} y {vereda}, que se reemplazan por nombres al azar.
 // Los textos son { es, en }: léalos con tr() de i18n.js.
+// Prevención (v0.7): se ofrece desde el mes 2, si el riesgo existe aquí y no se tomó ya
+const RISK_OFFICE = { es: 'Oficina de Gestión del Riesgo', en: 'Disaster Risk Office' };
+const prepCond = (key, kinds) => (s) =>
+  !!s.risk?.kinds?.length && s.month >= 2 && !s.prep?.[key] && !s.emergency && (!kinds || s.risk.kinds.some((k) => kinds.includes(k)));
+
 export const POLICIES = {
   impuesto_alza: {
     from: { es: 'Secretaría de Hacienda', en: 'Treasury Department' },
@@ -157,6 +162,69 @@ export const POLICIES = {
     rejectText: { es: 'Aprobación -2.', en: 'Approval -2.' },
     approve: { money: -10000, pollution: -3, approval: 2 },
     reject: { approval: -2 },
+  },
+  // v0.6: solo en partidas con tipo de municipio y si hay tierra talada (o llanura junto al bosque)
+  reforestacion: {
+    from: { es: 'Secretaría de Ambiente', en: 'Environment Department' },
+    title: { es: 'Proyecto: Plan de reforestación', en: 'Project: Reforestation plan' },
+    body: { es: 'Ambiente propone sembrar árboles nativos en dos sectores pelados. En unos meses vuelve el bosque, y con él la madera y el agua.', en: 'The Environment Department proposes planting native trees in two bare sectors. In a few months the forest comes back, and with it timber and water.' },
+    approveText: { es: 'Cuesta $18.000. Dos sectores vuelven a ser bosque. Aprobación +2.', en: 'Costs $18,000. Two sectors become forest again. Approval +2.' },
+    rejectText: { es: 'Todo sigue igual.', en: 'Nothing changes.' },
+    approve: { money: -18000, approval: 2, reforest: 2 },
+    reject: {},
+    cond: (s) => !!s.map?.biome && s.map.tiles.some((t) => t.logged && t.terrain === 'llanura' && !t.building),
+  },
+  // v0.7 "Gestión del riesgo": prevención. Solo donde ese riesgo existe (state.risk.kinds, que no
+  // delata si este municipio tendrá desastre o no) y una sola vez (state.prep).
+  prep_bomberos: {
+    from: RISK_OFFICE,
+    title: { es: 'Proyecto: dotación del Cuerpo de Bomberos', en: 'Project: equipping the Fire Department' },
+    body: { es: 'Carros, mangueras y una estación nueva. En una emergencia habría una cuadrilla más para atender.', en: 'Trucks, hoses and a new station. In an emergency there would be one more crew to respond.' },
+    approveText: { es: 'Cuesta $22.000 y $600 al mes. Una cuadrilla más en cualquier emergencia; menos daños por incendios.', en: 'Costs $22,000 and $600 a month. One more crew in any emergency; less fire damage.' },
+    rejectText: { es: 'Todo sigue igual.', en: 'Nothing changes.' },
+    approve: { money: -22000, expenses: 600, prep: 'bomberos' },
+    reject: {},
+    cond: prepCond('bomberos', ['incendio', 'erupcion', 'terremoto', 'vendaval', 'huracan']),
+  },
+  prep_alerta: {
+    from: RISK_OFFICE,
+    title: { es: 'Proyecto: sistema de alerta temprana', en: 'Project: early warning system' },
+    body: { es: 'Sirenas, sensores y simulacros. Avisa antes de los desastres que llegan de sorpresa (menos el terremoto) y la gente sabe qué hacer.', en: 'Sirens, sensors and drills. It warns before disasters that strike by surprise (except earthquakes), and people know what to do.' },
+    approveText: { es: 'Cuesta $25.000. Aviso previo y menos aprobación perdida en un desastre.', en: 'Costs $25,000. Early warning and less approval lost in a disaster.' },
+    rejectText: { es: 'Todo sigue igual.', en: 'Nothing changes.' },
+    approve: { money: -25000, prep: 'alerta' },
+    reject: {},
+    cond: prepCond('alerta', ['tsunami', 'erupcion', 'vendaval', 'sequia', 'huracan', 'inundacion', 'deslizamiento']),
+  },
+  prep_diques: {
+    from: RISK_OFFICE,
+    title: { es: 'Proyecto: diques y jarillones en los ríos', en: 'Project: river dikes and levees' },
+    body: { es: 'Muros de contención en las orillas para que el río no se meta a los barrios cuando crece.', en: 'Retaining walls along the banks so the river stays out of the neighborhoods when it rises.' },
+    approveText: { es: 'Cuesta $40.000. Una inundación o un huracán hacen la mitad del daño.', en: 'Costs $40,000. A flood or hurricane does half the damage.' },
+    rejectText: { es: 'Todo sigue igual.', en: 'Nothing changes.' },
+    approve: { money: -40000, prep: 'diques' },
+    reject: {},
+    cond: prepCond('diques', ['inundacion', 'huracan']),
+  },
+  prep_sismo: {
+    from: RISK_OFFICE,
+    title: { es: 'Proyecto de acuerdo: norma de sismorresistencia', en: 'Draft ordinance: earthquake building code' },
+    body: { es: 'Obliga a reforzar las obras públicas y las nuevas. Los constructores protestan por los costos.', en: 'It requires reinforcing public and new buildings. Builders complain about the cost.' },
+    approveText: { es: 'Cuesta $15.000 y −1 de aprobación. Un terremoto o un deslizamiento hacen la mitad del daño.', en: 'Costs $15,000 and −1 approval. An earthquake or landslide does half the damage.' },
+    rejectText: { es: 'Todo sigue igual.', en: 'Nothing changes.' },
+    approve: { money: -15000, approval: -1, prep: 'sismo' },
+    reject: {},
+    cond: prepCond('sismo', ['terremoto', 'deslizamiento', 'erupcion']),
+  },
+  prep_seguro: {
+    from: RISK_OFFICE,
+    title: { es: 'Propuesta: seguro contra desastres', en: 'Proposal: disaster insurance' },
+    body: { es: 'Una aseguradora ofrece cubrir el 60% de la reconstrucción de las obras públicas si ocurre un desastre natural.', en: 'An insurer offers to cover 60% of rebuilding public projects if a natural disaster strikes.' },
+    approveText: { es: 'Prima de $1.200 al mes durante 24 meses. Paga el 60% de la reconstrucción.', en: 'Premium of $1,200 a month for 24 months. Pays 60% of rebuilding.' },
+    rejectText: { es: 'Todo sigue igual.', en: 'Nothing changes.' },
+    approve: { mod: { stat: 'money', value: -1200, months: 24, label: { es: 'Prima del seguro contra desastres', en: 'Disaster insurance premium' } }, prep: 'seguro' },
+    reject: {},
+    cond: prepCond('seguro', null),
   },
 };
 

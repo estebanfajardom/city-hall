@@ -1,11 +1,11 @@
 {
   "name": "city-hall",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Simulador de alcaldía estilo papeleo: aprueba, rechaza y negocia desde el despacho del alcalde.",
   "scripts": {
     "start": "npx --yes serve -l 5173 .",
-    "test": "node tests/simulacion.test.js && node tests/partidas-viejas.test.js && node tests/musica.test.js && node tests/tutorial.test.js && node tests/bancos.test.js && node tests/corrupcion.test.js"
+    "test": "node tests/simulacion.test.js && node tests/partidas-viejas.test.js && node tests/musica.test.js && node tests/tutorial.test.js && node tests/bancos.test.js && node tests/corrupcion.test.js && node tests/tierra.test.js && node tests/riesgo.test.js && node tests/plan.test.js && node tests/papeles.test.js"
   }
 }

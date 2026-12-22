@@ -12,6 +12,12 @@
 // dos idiomas: { es, en }. Las vistas los leen con tr(). Los nombres propios no se traducen.
 import { BUILDINGS, evaluateSite } from './data/buildings.js';
 import { NEIGHBOR_TYPES, TRADE_KINDS } from './data/cities.js';
+import { TERRAIN } from './data/terrain.js';
+import { BIOMES } from './data/biomes.js';
+import { resourceActive, nearQuarry, QUARRY_DISCOUNT } from './resources.js';
+import { alertThisMonth, damagedBuildings, rebuildCost, DISASTERS } from './risk.js';
+import { RIBBON_COST } from './plan.js';
+import { papersDocs } from './papers.js';
 import { POLICIES, BARRIOS, VEREDAS } from './data/policies.js';
 import { person } from './data/names.js';
 import { isBuildable } from './map.js';
@@ -34,6 +40,8 @@ const SECRETARIATS = {
   'Secretaría de Movilidad': { es: 'Secretario(a) de Movilidad', en: 'Transportation Secretary' },
   'Empresa Municipal de Aseo': { es: 'Gerente', en: 'General Manager' },
   'Empresa de Energía Municipal': { es: 'Gerente', en: 'General Manager' },
+  'Secretaría de Ambiente': { es: 'Secretario(a) de Ambiente', en: 'Environment Secretary' },
+  'Oficina de Gestión del Riesgo': { es: 'Jefe(a) de Gestión del Riesgo', en: 'Head of Disaster Risk' },
 };
 const LEGAL_REP = { es: 'Representante legal', en: 'Legal representative' };
 
@@ -56,6 +64,8 @@ function dress(rng, doc, look) {
 export function generateMonthDocs(state, rng) {
   const docs = [];
   if (state.month === 1) docs.push(welcomeLetter(state, rng));
+  // v0.8: el Plan de Desarrollo (elegir 3 promesas) llega justo después de la carta
+  if (state.month === 1 && state.plan && !state.plan.picks) docs.push(makePlan(state, rng));
   docs.push(...state.mail.splice(0));
 
   const bal = computeBalance(state);
@@ -72,9 +82,136 @@ export function generateMonthDocs(state, rng) {
   docs.push(...marketDocs(state, rng, newDoc, dress));
   // Sobres sin remitente (v0.5; nunca en el mes 1)
   docs.push(...bribeDocs(state, rng, { newDoc, dress, debtLight: debtIndicators(state).light, noCreditOpen: restrictions(state).noCredit > 0 }));
+  // Papeles (v0.9): cuentas de cobro (algunas falsas) y demandas por las que no se pagaron
+  docs.push(...papersDocs(state, rng, { newDoc, dress }));
+  // Gestión del riesgo (v0.7; solo en partidas con tipo de municipio): alertas y reconstrucción pendiente
+  if (state.risk) {
+    const alert = alertThisMonth(state);
+    if (alert) docs.unshift(makeAlert(state, rng, alert));
+    if (damagedBuildings(state).length) docs.push(makeRebuild(state, rng));
+  }
+  // v0.8: invitación a inaugurar la obra más grande que terminó el mes pasado (arriba de la bandeja)
+  if (state.ribbon) {
+    docs.unshift(makeRibbon(state, rng, state.ribbon));
+    state.ribbon = null;
+  }
   for (const d of docs) d.tilt = Math.round(rng.range(-1.4, 1.4) * 10) / 10;
   return docs;
 }
+
+// ---------------------------------------------------------------------------
+// Plan de Desarrollo (v0.8)
+// ---------------------------------------------------------------------------
+function makePlan(state, rng) {
+  return dress(rng, newDoc(state, 'plan', { from: { es: 'Secretaría de Planeación', en: 'Planning Department' }, sel: [] }), {
+    container: 'folder',
+    style: 'print',
+    letterhead: 'modern',
+    ours: true,
+    signer: { name: person(rng).name, role: { es: 'Secretario(a) de Planeación', en: 'Planning Secretary' } },
+  });
+}
+
+function makeRibbon(state, rng, r) {
+  const cost = Math.round((RIBBON_COST * (state.rules.costMult || 1)) / 100) * 100;
+  return dress(
+    rng,
+    newDoc(state, 'ribbon', { type: r.type, x: r.x, y: r.y, cost, from: { es: 'Secretaría de Gobierno', en: 'Government Department' } }),
+    {
+      container: 'envelope',
+      style: 'print',
+      letterhead: 'calligraphic',
+      ours: true,
+      signer: { name: person(rng).name, role: { es: 'Jefe(a) de Protocolo', en: 'Head of Protocol' } },
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Gestión del riesgo (v0.7)
+// ---------------------------------------------------------------------------
+const GEO = ['erupcion', 'terremoto', 'deslizamiento', 'tsunami'];
+const ALERT_TEXT = {
+  erupcion: {
+    2: {
+      es: 'El volcán pasa a alerta AMARILLA: aumentó la sismicidad y hay emisión de gases. No se descarta una erupción en las próximas semanas.',
+      en: 'The volcano moves to YELLOW alert: earthquakes are up and it is venting gas. An eruption in the coming weeks cannot be ruled out.',
+    },
+    1: {
+      es: 'Alerta NARANJA: la erupción es probable en días o semanas. Se recomienda preparar la evacuación de las zonas cercanas.',
+      en: 'ORANGE alert: an eruption is likely within days or weeks. We recommend preparing to evacuate nearby areas.',
+    },
+  },
+  huracan: { 1: { es: 'Una tormenta tropical se fortalece en el Caribe y podría tocar tierra como huracán el próximo mes.', en: 'A tropical storm is strengthening in the Caribbean and could make landfall as a hurricane next month.' } },
+  inundacion: { 1: { es: 'Lluvias muy por encima de lo normal: los ríos están crecidos y podrían desbordarse el próximo mes.', en: 'Rainfall far above normal: rivers are swollen and could overflow next month.' } },
+  sequia: {
+    2: { es: 'Se confirma el fenómeno de El Niño: vienen meses muy secos.', en: 'El Niño is confirmed: very dry months are ahead.' },
+    1: { es: 'Los acueductos rurales están casi secos. Lo peor de la sequía llegará el próximo mes.', en: 'Rural water systems are almost dry. The worst of the drought will hit next month.' },
+  },
+  incendio: { 1: { es: 'Ola de calor y vegetación seca: el riesgo de incendios forestales es muy alto.', en: 'Heat wave and dry vegetation: the wildfire risk is very high.' } },
+  tsunami: { 1: { es: 'Las boyas registran actividad sísmica anómala bajo el mar: riesgo alto de tsunami en la costa.', en: 'Buoys are recording unusual seismic activity under the sea: high tsunami risk on the coast.' } },
+  deslizamiento: { 1: { es: 'Los sensores de las laderas registran movimiento: riesgo alto de deslizamientos.', en: 'Slope sensors are recording movement: high landslide risk.' } },
+  vendaval: { 1: { es: 'Se pronostican vientos muy fuertes para el próximo mes.', en: 'Very strong winds are forecast for next month.' } },
+};
+
+function makeAlert(state, rng, alert) {
+  const geo = GEO.includes(alert.kind);
+  const texts = ALERT_TEXT[alert.kind];
+  const text = texts[alert.stage] || texts[1];
+  const cost = state.risk.ready ? 0 : Math.round((rng.range(10000, 16000) * (state.rules.costMult || 1)) / 1000) * 1000;
+  return dress(
+    rng,
+    newDoc(state, 'alert', { disaster: alert.kind, stage: alert.stage, falseAlarm: alert.falseAlarm, cost, text, from: geo ? { es: 'Servicio Geológico Nacional', en: 'National Geological Service' } : { es: 'Instituto Nacional de Meteorología', en: 'National Weather Institute' } }),
+    {
+      container: 'envelope',
+      style: 'print',
+      letterhead: 'classic',
+      signer: { name: person(rng).name, role: { es: 'Director(a) técnico(a)', en: 'Technical Director' } },
+    },
+  );
+}
+
+function makeRebuild(state, rng) {
+  return dress(
+    rng,
+    newDoc(state, 'rebuild', { cost: rebuildCost(state), from: { es: 'Oficina de Gestión del Riesgo', en: 'Disaster Risk Office' } }),
+    {
+      container: 'folder',
+      style: 'print',
+      letterhead: 'modern',
+      ours: true,
+      signer: { name: person(rng).name, role: { es: 'Jefe(a) de Gestión del Riesgo', en: 'Head of Disaster Risk' } },
+    },
+  );
+}
+
+/** Lo que llega justo después del desastre (game.js → dispatchEmergency). */
+export function disasterDocs(state, rng, report) {
+  const docs = [];
+  const raw = damagedBuildings(state).reduce((s, b) => s + Math.round((b.cost || BUILDINGS[b.type].cost) * 0.35), 0);
+  const amount = Math.round(Math.max(15000, raw * 0.5 + report.victims * 40) / 1000) * 1000;
+  docs.push(
+    dress(
+      rng,
+      newDoc(state, 'aid', { amount, disaster: report.kind, from: { es: 'Unidad Nacional para la Gestión del Riesgo', en: 'National Disaster Risk Management Unit' } }),
+      {
+        container: 'envelope',
+        style: 'print',
+        letterhead: 'classic',
+        signer: { name: person(rng).name, role: { es: 'Director(a) general', en: 'Director General' } },
+      },
+    ),
+  );
+  if (damagedBuildings(state).length) docs.push(makeRebuild(state, rng));
+  // Siempre aparece alguien que quiere hacer negocio con la tragedia
+  const k = makeBribe(state, rng, { newDoc, dress }, 'kickback');
+  k.reconstruction = true;
+  k.amount = Math.round((k.amount * 1.3) / 1000) * 1000;
+  docs.push(k);
+  for (const d of docs) d.tilt = Math.round(rng.range(-1.4, 1.4) * 10) / 10;
+  return docs;
+}
+export { DISASTERS };
 
 /** Sobre sin remitente fijo (el del tutorial). */
 export function tutorialBribe(state, rng) {
@@ -93,25 +230,28 @@ export function tutorialOffer(state, rng, traps) {
 function welcomeLetter(state, rng) {
   const sec = state.staff.secretary;
   const she = state.honorific === 'alcaldesa';
+  const biome = BIOMES[state.map.biome]; // v0.6: qué tipo de municipio le tocó
   const body = (l) =>
     l === 'en'
       ? [
-          `Welcome, ${she ? 'Madam Mayor' : 'Mr. Mayor'}. Here is, in writing, how this office works:`,
-          '1. Every month, documents arrive in the inbox. Take them one by one, read them and stamp them: APPROVED or REJECTED.',
-          '2. Building permits point to a sector of the map (for example, C4). Check the ground yourself: contractors don\'t always tell the truth in their soil studies, and some lie more than others. If the site doesn\'t convince you, you can RELOCATE the project (it costs 10% more).',
-          '3. Agreements with neighboring towns let you sell or buy energy, and take in or send out garbage. If you don\'t like the price, send a COUNTEROFFER... without overdoing it: the neighbors get offended.',
-          '4. If you need money, pick up the phone: the Treasury will put you through to the banks. Compare carefully, they don\'t all charge the same, and watch the debt traffic light.',
-          '5. When the inbox is empty, sign the month-end close and read the newspaper.',
-          `Two urgent matters: the town dump is about to collapse and energy demand grows with the population. Your term lasts ${state.maxMonths} months; at the end, people vote.`,
+          `Welcome, ${she ? 'Madam Mayor' : 'Mr. Mayor'}. The essentials, in writing:`,
+          '1. Stamp each document APPROVED or REJECTED. The card on top sums up what it costs and what it gives.',
+          '2. Permits point to a sector of the map. Check the ground yourself: some contractors lie. You can RELOCATE the project (+10%).',
+          '3. You can haggle with neighboring towns with a COUNTEROFFER. Don\'t overdo it.',
+          '4. Need money? The phone puts you through to the banks. Read the fine print.',
+          '5. When the inbox is empty, sign the month-end close.',
+          `Urgent: the dump is about to collapse and there won't be enough energy. Your term lasts ${state.maxMonths} months; then people vote.`,
+          ...(biome ? [biome.blurb.en] : []),
         ]
       : [
-          `${she ? 'Bienvenida' : 'Bienvenido'}, ${she ? 'señora alcaldesa' : 'señor alcalde'}. Le dejo por escrito cómo funciona esta oficina:`,
-          '1. Cada mes llegan documentos a la bandeja de entrada. Tómelos uno por uno, léalos y séllelos: APROBADO o RECHAZADO.',
-          '2. Las licencias de construcción indican un sector del plano (por ejemplo, C4). Verifique el terreno usted mismo: los contratistas no siempre dicen la verdad en sus estudios de suelos, y algunos mienten más que otros. Si el sitio no le convence, puede REUBICAR la obra (cuesta un 10% más).',
-          '3. Los convenios con municipios vecinos permiten vender o comprar energía, y recibir o enviar basura. Si el precio no le gusta, mande una CONTRAOFERTA... sin abusar: los vecinos se ofenden.',
-          '4. Si necesita dinero, levante el teléfono: Hacienda lo comunica con los bancos. Compare bien, porque no todos cobran lo mismo, y cuide el semáforo de endeudamiento.',
-          '5. Cuando la bandeja quede vacía, firme el cierre del mes y lea el periódico.',
-          `Dos asuntos urgentes: el vertedero municipal está a punto de colapsar y la demanda de energía crece con la población. Su periodo dura ${state.maxMonths} meses; al final, la gente vota.`,
+          `${she ? 'Bienvenida' : 'Bienvenido'}, ${she ? 'señora alcaldesa' : 'señor alcalde'}. Lo esencial, por escrito:`,
+          '1. Selle cada documento: APROBADO o RECHAZADO. La ficha de arriba resume lo que cuesta y lo que da.',
+          '2. Las licencias señalan un sector del plano. Revise el terreno usted mismo: hay contratistas que mienten. Puede REUBICAR la obra (+10%).',
+          '3. Con los vecinos se negocia con una CONTRAOFERTA. Sin abusar.',
+          '4. ¿Necesita dinero? El teléfono lo comunica con los bancos. Lea la letra pequeña.',
+          '5. Con la bandeja vacía, firme el cierre del mes.',
+          `Urgente: el vertedero está por colapsar y la energía no va a alcanzar. Su periodo dura ${state.maxMonths} meses; al final, la gente vota.`,
+          ...(biome ? [biome.blurb.es] : []),
         ];
   return dress(
     rng,
@@ -138,8 +278,9 @@ function welcomeLetter(state, rng) {
 function makeProposal(state, rng, bal, used) {
   const wastePressure = bal.wasteGen > bal.wasteCap * 0.8 || state.oldLandfill < 40;
   const energyPressure = bal.energyDemand > bal.energyProd * 0.9;
+  // v0.6: las obras nuevas solo en partidas con tipo de municipio, y si el plano tiene el recurso
   const entries = Object.entries(BUILDINGS)
-    .filter(([id]) => !used.types.has(id))
+    .filter(([id, def]) => !used.types.has(id) && (!def.geo || state.map.biome) && (!def.needs || def.needs(state.map)))
     .map(([id, def]) => {
       let w = def.weight ?? 1;
       if (wastePressure && def.tags.includes('waste')) w *= 3;
@@ -163,7 +304,7 @@ function makeProposal(state, rng, bal, used) {
     if (good.length) tile = rng.pick(good);
   }
   if (!tile && roll < 0.85) {
-    const plausible = free.filter((t) => !def.allowed || def.allowed.includes(t.terrain));
+    const plausible = free.filter((t) => !def.allowed || def.allowed.includes(t.terrain) || def.allowed.includes(TERRAIN[t.terrain].like));
     if (plausible.length) tile = rng.pick(plausible);
   }
   if (!tile) tile = rng.pick(free);
@@ -183,7 +324,10 @@ function makeProposal(state, rng, bal, used) {
 
   used.tiles.add(`${tile.x},${tile.y}`);
   used.types.add(type);
-  const cost = Math.round((def.cost * state.rules.costMult * rng.range(0.9, 1.2)) / 1000) * 1000;
+  let cost = Math.round((def.cost * state.rules.costMult * rng.range(0.9, 1.2)) / 1000) * 1000;
+  // v0.6: con cantera propia cerca, la piedra sale más barata
+  const quarry = nearQuarry(state, tile.x, tile.y) && type !== 'cantera';
+  if (quarry) cost = Math.round((cost * (1 - QUARRY_DISCOUNT)) / 1000) * 1000;
   return dress(
     rng,
     newDoc(state, 'proposal', {
@@ -199,6 +343,7 @@ function makeProposal(state, rng, bal, used) {
       relocated: false,
       noCounter: false,
       note: null,
+      ...(quarry ? { quarry: true } : {}),
     }),
     {
       container: 'manila',
@@ -215,6 +360,12 @@ function makeTrade(state, rng, used) {
     const rel = state.relations[cid];
     if (used.cities.has(cid) || rel < 10) continue;
     for (const kind of NEIGHBOR_TYPES[n.archetype].trades) entries.push([{ cid, kind }, Math.max(0.2, rel / 50)]);
+    // v0.6: cualquier vecino nos compra lo que sacamos de la tierra, si la obra está funcionando
+    if (state.map.biome) {
+      for (const [kind, k] of Object.entries(TRADE_KINDS)) {
+        if (k.needs && resourceActive(state, k.needs)) entries.push([{ cid, kind }, Math.max(0.2, rel / 50) * 0.6]);
+      }
+    }
   }
   if (!entries.length) return null;
   const { cid, kind } = rng.weighted(entries);

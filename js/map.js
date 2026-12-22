@@ -1,5 +1,7 @@
 // Plano del municipio: generación procedural del terreno y dibujo en <canvas>.
 import { TERRAIN } from './data/terrain.js';
+import { BIOMES } from './data/biomes.js';
+import { drawIcon } from './icons.js';
 
 export const MAP_W = 12;
 export const MAP_H = 12;
@@ -22,7 +24,15 @@ export function siteContext(map, tile) {
   const n8 = around(map, tile, DIR8);
   const coastal = n4.some((t) => t.terrain === 'mar');
   const riverside = n4.some((t) => t.terrain === 'rio');
+  const woods = n8.filter((t) => t.terrain === 'bosque' || t.terrain === 'selva');
   return {
+    // v0.6: terreno real, tipo de municipio y recursos alrededor
+    real: tile.terrain,
+    biome: map.biome || null,
+    oil: !!tile.oil,
+    forestless: woods.length === 0,
+    nearJungle: woods.some((t) => t.terrain === 'selva'),
+    nearMangrove: n8.some((t) => t.terrain === 'manglar'),
     terrain: tile.terrain,
     coastal,
     riverside,
@@ -76,9 +86,16 @@ function fractalNoise(rng) {
 
 const key = (t) => t.y * 100 + t.x;
 
-export function generateMap(rng) {
+// biome (v0.6, data/biomes.js): tipo de municipio. Sin biome = mapa clásico, generado EXACTAMENTE como
+// antes (lo usan el tutorial y las pruebas de partidas viejas): no cambie el orden de las llamadas al rng
+// en ese camino.
+const OUT = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+const OPPOSITE = { N: 'S', S: 'N', E: 'W', W: 'E' };
+
+export function generateMap(rng, biome = null) {
   const W = MAP_W;
   const H = MAP_H;
+  const P = biome ? BIOMES[biome] : null;
   const map = { w: W, h: H, tiles: [] };
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -95,6 +112,11 @@ export function generateMap(rng) {
     S: (t) => H - 1 - t.y,
     N: (t) => t.y,
   };
+  // Sin mar (v0.6): los ríos salen del plano por un borde (sink)
+  const hasSea = !P || P.sea >= 1 || (P.sea > 0 && rng.chance(P.sea));
+  let sink = null;
+  if (!hasSea) sink = rng.pick(['N', 'E', 'S', 'W']);
+  if (hasSea) {
   const sides = rng.shuffle(['N', 'E', 'S', 'W']);
   const corner = rng.chance(0.4);
   let seaSides;
@@ -152,11 +174,12 @@ export function generateMap(rng) {
       if (ext.length && rng.chance(0.5)) rng.pick(ext).terrain = 'llanura';
     }
   }
+  } // fin del mar
 
   // Distancia (en sectores) al mar, para que los ríos sepan hacia dónde bajar
   const D = new Map();
-  const bfs = map.tiles.filter((t) => t.terrain === 'mar');
-  bfs.forEach((t) => D.set(key(t), 0));
+  const bfs = hasSea ? map.tiles.filter((t) => t.terrain === 'mar') : map.tiles.filter((t) => edgeDist[sink](t) === 0);
+  bfs.forEach((t) => D.set(key(t), hasSea ? 0 : 1));
   for (let i = 0; i < bfs.length; i++) {
     const t = bfs[i];
     for (const n of around(map, t, DIR4)) {
@@ -183,16 +206,29 @@ export function generateMap(rng) {
     const width = rng.range(1.2, 2.4);
     ridge = (t) => Math.max(0, 1 - Math.abs((t.x - p.x) * nx + (t.y - p.y) * ny) / width) * 0.45;
   }
+  // Valle andino: el terreno sube a lado y lado de un eje paralelo al río
+  let valley = () => 0;
+  let axis = null;
+  if (P?.valley) {
+    const vertical = sink === 'N' || sink === 'S' || !sink;
+    axis = { vertical, c: rng.range(4, W - 5) };
+    valley = (t) => Math.abs((vertical ? t.x : t.y) - axis.c) * 0.22;
+  }
   const elev = new Map();
-  for (const t of land()) elev.set(key(t), relief(t.x, t.y) + (dist(t) / maxD) * inland + ridge(t));
+  for (const t of land()) elev.set(key(t), relief(t.x, t.y) + (dist(t) / maxD) * inland + ridge(t) + valley(t));
   const byElev = land().sort((a, b) => elev.get(key(b)) - elev.get(key(a)));
-  const nMont = Math.round(byElev.length * rng.range(0.07, 0.15));
-  const nHill = Math.round(byElev.length * rng.range(0.1, 0.18));
+  const nMont = Math.round(byElev.length * rng.range(...(P ? P.mont : [0.07, 0.15])));
+  const nHill = Math.round(byElev.length * rng.range(...(P ? P.hill : [0.1, 0.18])));
   byElev.forEach((t, i) => {
     if (t.terrain === 'pantano') return;
     if (i < nMont && dist(t) > 1) t.terrain = 'montana';
     else if (i < nMont + nHill) t.terrain = 'colina';
   });
+  // Páramo: lo más alto de la cordillera (ahí nace el agua)
+  if (P?.paramo) {
+    const peaks = byElev.filter((t) => t.terrain === 'montana');
+    peaks.slice(0, Math.round(peaks.length * P.paramo)).forEach((t) => (t.terrain = 'paramo'));
+  }
 
   // --- Ríos -----------------------------------------------------------------
   const isRiver = (t) => t.terrain === 'rio';
@@ -202,9 +238,30 @@ export function generateMap(rng) {
     let cur = src;
     let dir = null;
     let flat = 0;
+    // v0.6: meandros. El río busca una curva (seno) alrededor de la línea que va del nacimiento a la
+    // salida más cercana; sin esto, con un borde de salida recto, bajaba en línea recta.
+    let wave = null;
+    if (P) {
+      const outs = map.tiles.filter((t) => dist(t) === 1);
+      const o = outs.reduce((a, b) => (Math.hypot(b.x - src.x, b.y - src.y) < Math.hypot(a.x - src.x, a.y - src.y) ? b : a), outs[0] || src);
+      const len = Math.hypot(o.x - src.x, o.y - src.y) || 1;
+      const down = [(o.x - src.x) / len, (o.y - src.y) / len];
+      const phase = rng.range(0, Math.PI * 2);
+      const period = rng.range(4, 6.5);
+      const amp = rng.range(1.1, 2.2);
+      wave = (n) => {
+        const rx = n.x - src.x;
+        const ry = n.y - src.y;
+        const prog = rx * down[0] + ry * down[1];
+        const lat = -rx * down[1] + ry * down[0];
+        const target = amp * (Math.sin((2 * Math.PI * prog) / period + phase) - Math.sin(phase));
+        return Math.abs(lat - target) * 1.25;
+      };
+    }
     for (let guard = 0; guard < 80; guard++) {
       const nbs = around(map, cur, DIR4);
       if (nbs.some((n) => n.terrain === 'mar')) break; // desembocadura
+      if (sink && cur !== src && edgeDist[sink](cur) === 0) break; // sale del plano (municipio sin mar)
       if (cur !== src && nbs.some((n) => isRiver(n))) break; // confluencia con otro río
       const free = nbs.filter((n) => !inPath.has(key(n)) && !isRiver(n));
       const wet = (m) => !!m && (isRiver(m) || inPath.has(key(m)));
@@ -217,7 +274,7 @@ export function generateMap(rng) {
           }),
         );
       const tidy = (n) => !around(map, n, DIR4).some((m) => m !== cur && inPath.has(key(m)));
-      let cands = free.filter((n) => !block(n) && tidy(n) && (dist(n) < dist(cur) || (dist(n) === dist(cur) && flat < 2)));
+      let cands = free.filter((n) => !block(n) && tidy(n) && (dist(n) < dist(cur) || (dist(n) === dist(cur) && flat < (wave ? 3 : 2))));
       if (!cands.length) cands = free.filter((n) => !block(n) && dist(n) < dist(cur));
       if (!cands.length) return null; // sin salida: se intenta otro cauce
       let best = null;
@@ -226,7 +283,7 @@ export function generateMap(rng) {
         const d = [n.x - cur.x, n.y - cur.y];
         const straight = dir && d[0] === dir[0] && d[1] === dir[1] ? -0.3 : 0;
         const edge = n.x === 0 || n.y === 0 || n.x === W - 1 || n.y === H - 1 ? 0.9 : 0; // que no corra pegado al borde
-        const score = dist(n) + rng.next() * 1.4 + straight + edge + (n.terrain === 'montana' ? 0.6 : 0);
+        const score = dist(n) + rng.next() * 1.4 + straight + edge + (n.terrain === 'montana' ? 0.6 : 0) + (wave ? wave(n) : 0);
         if (score < bestScore) {
           bestScore = score;
           best = n;
@@ -239,19 +296,24 @@ export function generateMap(rng) {
       cur = best;
     }
     const end = path[path.length - 1];
-    const ok = around(map, end, DIR4).some((n) => n.terrain === 'mar' || (end !== src && isRiver(n)));
+    const ok = around(map, end, DIR4).some((n) => n.terrain === 'mar' || (end !== src && isRiver(n))) || (sink && end !== src && edgeDist[sink](end) === 0);
     return ok ? path : null;
   }
   const onBorder = (t) => t.x === 0 || t.y === 0 || t.x === W - 1 || t.y === H - 1;
   const outward = (t) => (t.x === 0 ? [-1, 0] : t.x === W - 1 ? [1, 0] : t.y === 0 ? [0, -1] : [0, 1]);
-  const rivers = rng.weighted([[1, 5], [2, 4]]);
+  const rivers = P ? rng.int(...P.rivers) : rng.weighted([[1, 5], [2, 4]]);
   for (let r = 0; r < rivers; r++) {
     const minD = Math.max(3, Math.floor(maxD * 0.55));
     const farFromRivers = (t) => !map.tiles.some((o) => isRiver(o) && Math.abs(o.x - t.x) + Math.abs(o.y - t.y) < 3);
     const fromBorder = rng.chance(0.5);
     let cands = land().filter(
-      (t) => dist(t) >= minD && farFromRivers(t) && !t.center && (fromBorder ? onBorder(t) : t.terrain === 'montana' || t.terrain === 'colina'),
+      (t) => dist(t) >= minD && farFromRivers(t) && !t.center && (fromBorder ? onBorder(t) : t.terrain === 'montana' || t.terrain === 'colina' || t.terrain === 'paramo'),
     );
+    // Valle andino: el río principal entra por el borde opuesto, sobre el eje del valle
+    if (axis && sink && r === 0) {
+      const head = land().filter((t) => edgeDist[OPPOSITE[sink]](t) === 0 && Math.abs((axis.vertical ? t.x : t.y) - axis.c) <= 1.5);
+      if (head.length) cands = head;
+    }
     if (!cands.length) cands = land().filter((t) => dist(t) >= 3 && farFromRivers(t));
     if (!cands.length) {
       if (r > 0) break;
@@ -266,6 +328,8 @@ export function generateMap(rng) {
     if (!path || (path.length < 3 && r > 0)) continue;
     for (const t of path) t.terrain = 'rio';
     if (onBorder(src)) src.inflow = outward(src);
+    const mouth = path[path.length - 1];
+    if (sink && edgeDist[sink](mouth) === 0) mouth.outflow = OUT[sink];
   }
 
   // --- Orillas, manglares, bosques ------------------------------------------
@@ -274,7 +338,7 @@ export function generateMap(rng) {
     const n4 = around(map, t, DIR4);
     if (n4.some(isRiver)) {
       const r = rng.next();
-      if (r < (dist(t) <= 2 ? 0.45 : 0.25)) t.terrain = 'pantano';
+      if (r < (dist(t) <= 2 && hasSea ? 0.45 : P ? P.wet : 0.25)) t.terrain = 'pantano';
       else if (r < 0.78) t.terrain = 'fertil';
     } else if (n4.some((n) => n.terrain === 'mar') && rng.chance(0.18)) {
       t.terrain = 'pantano';
@@ -283,11 +347,31 @@ export function generateMap(rng) {
   const moist = fractalNoise(rng);
   const greens = map.tiles.filter((t) => t.terrain === 'llanura' || t.terrain === 'colina');
   greens.sort((a, b) => moist(b.x, b.y) - moist(a.x, a.y));
-  const nForest = Math.round(greens.length * rng.range(0.1, 0.22));
-  greens.slice(0, nForest).forEach((t) => (t.terrain = 'bosque'));
+  const nForest = Math.round(greens.length * rng.range(...(P ? P.forest : [0.1, 0.22])));
+  greens.slice(0, nForest).forEach((t) => (t.terrain = P?.jungle ? 'selva' : 'bosque'));
   const plainsLeft = map.tiles.filter((t) => t.terrain === 'llanura');
   plainsLeft.sort((a, b) => moist(a.x, a.y) - moist(b.x, b.y)); // lo más húmedo que no es bosque
   plainsLeft.slice(plainsLeft.length - Math.round(plainsLeft.length * rng.range(0, 0.08))).forEach((t) => (t.terrain = 'fertil'));
+
+  // --- Terrenos propios del tipo de municipio (v0.6) ----------------------------
+  if (P) {
+    const byWater = (t) => around(map, t, DIR8).some(isRiver);
+    for (const t of map.tiles) {
+      const sea4 = around(map, t, DIR4).some((n) => n.terrain === 'mar');
+      if (P.beach && sea4 && (t.terrain === 'llanura' || t.terrain === 'fertil') && rng.chance(P.beach)) t.terrain = 'playa';
+      else if (P.mangrove && t.terrain === 'pantano' && dist(t) <= 2 && hasSea && rng.chance(P.mangrove)) t.terrain = 'manglar';
+      else if (P.desert && !byWater(t) && (t.terrain === 'llanura' || t.terrain === 'fertil') && rng.chance(P.desert)) t.terrain = 'desierto';
+    }
+    // Volcán: en lo alto, lejos de los ríos y del borde
+    if (P.volcano && rng.chance(P.volcano)) {
+      const high = byElev.filter((t) => ['montana', 'paramo', 'colina'].includes(t.terrain) && !onBorder(t) && !around(map, t, DIR8).some(isRiver));
+      if (high.length) {
+        const v = high[0];
+        v.terrain = 'volcan';
+        map.volcano = { x: v.x, y: v.y };
+      }
+    }
+  }
 
   // --- Yacimientos ----------------------------------------------------------
   let rocky = rng.shuffle(map.tiles.filter((t) => t.terrain === 'montana' || t.terrain === 'colina'));
@@ -322,6 +406,15 @@ export function generateMap(rng) {
     town.push(n);
   }
 
+  if (P) {
+    // Crudo bajo la llanura (pozo petrolero)
+    if (P.oil) {
+      const n = rng.int(...P.oil);
+      const oily = rng.shuffle(map.tiles.filter((t) => ['llanura', 'pantano', 'desierto', 'fertil'].includes(t.terrain) && !t.center));
+      oily.slice(0, n).forEach((t) => (t.oil = true));
+    }
+    map.biome = biome;
+  }
   return map;
 }
 
@@ -398,6 +491,7 @@ function drawRiver(ctx, map, t) {
     if (n && (n.terrain === 'rio' || n.terrain === 'mar')) ends.push([c + (dx * B) / 2, c + (dy * B) / 2]);
   }
   if (t.inflow) ends.push([c + (t.inflow[0] * B) / 2, c + (t.inflow[1] * B) / 2]); // entra desde fuera del plano
+  if (t.outflow) ends.push([c + (t.outflow[0] * B) / 2, c + (t.outflow[1] * B) / 2]); // sale del plano (sin mar)
   ctx.strokeStyle = '#7eaabb';
   ctx.lineWidth = B * 0.42;
   for (const [ex, ey] of ends) line(ctx, c, c, ex, ey);
@@ -481,6 +575,128 @@ function drawTile(ctx, map, t, x, y, ts) {
     case 'llanura':
       ctx.fillStyle = 'rgba(110,90,50,.35)';
       for (let i = 0; i < 6; i++) ctx.fillRect(4 + r(i) * (B - 8), 4 + r(i + 11) * (B - 8), 1.6, 1.6);
+      if (t.logged) {
+        // Tocones de lo que se taló
+        ctx.fillStyle = 'rgba(95,65,35,.75)';
+        for (let i = 0; i < 4; i++) ctx.fillRect(8 + r(i + 70) * (B - 16), 10 + r(i + 80) * (B - 18), 3, 2.2);
+      }
+      break;
+    // v0.6
+    case 'playa':
+      ctx.fillStyle = 'rgba(150,120,70,.4)';
+      for (let i = 0; i < 14; i++) ctx.fillRect(3 + r(i) * (B - 6), 3 + r(i + 17) * (B - 6), 1.3, 1.3);
+      ctx.strokeStyle = 'rgba(120,90,60,.5)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 2; i++) {
+        ctx.beginPath();
+        ctx.arc(10 + r(i + 30) * 26, 14 + r(i + 33) * 22, 2.2, Math.PI, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Palmera de coco: lo que distingue la playa de la llanura y del desierto
+      {
+        const px = B * (0.45 + r(40) * 0.2);
+        const base = B - 7;
+        const top = 13 + r(41) * 4;
+        const lean = (r(42) - 0.5) * 10;
+        ctx.strokeStyle = '#7a5a3a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px, base);
+        ctx.quadraticCurveTo(px + lean * 0.2, (base + top) / 2, px + lean, top);
+        ctx.stroke();
+        ctx.strokeStyle = '#4f7a3a';
+        ctx.lineWidth = 2;
+        for (const [dx, dy] of [[-8, 3], [8, 3], [-6, -4], [6, -4], [0, -6]]) {
+          ctx.beginPath();
+          ctx.moveTo(px + lean, top);
+          ctx.quadraticCurveTo(px + lean + dx * 0.5, top + dy - 3, px + lean + dx, top + dy + 2);
+          ctx.stroke();
+        }
+      }
+      break;
+    case 'manglar':
+      ctx.strokeStyle = 'rgba(50,85,95,.5)';
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 3; i++) line(ctx, 4 + r(i) * 20, 38 - i * 11, 18 + r(i) * 20, 38 - i * 11);
+      for (let i = 0; i < 4; i++) {
+        const cx = 8 + r(i + 20) * (B - 16);
+        const cy = 10 + r(i + 40) * (B - 22);
+        ctx.strokeStyle = 'rgba(70,55,35,.75)';
+        line(ctx, cx - 3, cy + 9, cx, cy + 3);
+        line(ctx, cx + 3, cy + 9, cx, cy + 3);
+        tree(ctx, cx, cy, 3.4);
+      }
+      break;
+    case 'selva':
+      for (let i = 0; i < 12; i++) {
+        const cx = 4 + r(i) * (B - 8);
+        const cy = 4 + r(i + 20) * (B - 10);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.5 + r(i + 40) * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = i % 3 ? 'rgba(45,85,45,.85)' : 'rgba(70,110,55,.85)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(25,50,25,.7)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+      break;
+    case 'paramo':
+      // Frailejones
+      for (let i = 0; i < 6; i++) {
+        const cx = 6 + r(i) * (B - 12);
+        const cy = 14 + r(i + 20) * (B - 22);
+        ctx.strokeStyle = 'rgba(90,75,55,.8)';
+        ctx.lineWidth = 1.4;
+        line(ctx, cx, cy, cx, cy + 9);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(150,160,120,.9)';
+        ctx.fill();
+      }
+      break;
+    case 'desierto':
+      ctx.strokeStyle = 'rgba(150,115,60,.55)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(8 + r(i) * 26, 18 + i * 11, 9, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      }
+      if (r(9) < 0.55) {
+        // Cardón
+        const cx = 10 + r(12) * 26;
+        ctx.strokeStyle = 'rgba(60,95,50,.9)';
+        ctx.lineWidth = 2.4;
+        line(ctx, cx, 40, cx, 26);
+        ctx.lineWidth = 1.8;
+        line(ctx, cx - 4, 33, cx - 4, 29);
+        line(ctx, cx - 4, 33, cx, 33);
+        line(ctx, cx + 4, 31, cx + 4, 27);
+        line(ctx, cx + 4, 31, cx, 31);
+      }
+      break;
+    case 'volcan':
+      ctx.beginPath();
+      ctx.moveTo(4, 40);
+      ctx.lineTo(18, 14);
+      ctx.lineTo(28, 14);
+      ctx.lineTo(42, 40);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(110,85,70,.75)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(50,30,20,.85)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(23, 14, 5, 1.8, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(60,35,25,.9)';
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120,115,110,.45)';
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(22 + i * 3 + r(i) * 2, 9 - i * 3, 3 + i, 0, Math.PI * 2);
+        ctx.fill();
+      }
       break;
   }
   ctx.restore();
@@ -504,6 +720,23 @@ function drawDetails(ctx, t, x, y, ts, iconOf) {
     ctx.strokeStyle = '#3a140b';
     ctx.lineWidth = 1;
     ctx.stroke();
+  }
+  if (t.oil) {
+    // Gota de crudo (v0.6), con borde claro para que se vea sobre cualquier terreno
+    const cx = B - 13;
+    const cy = 16;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 12);
+    ctx.bezierCurveTo(cx + 3, cy - 6, cx + 9, cy, cx + 8, cy + 4);
+    ctx.bezierCurveTo(cx + 7, cy + 11, cx - 7, cy + 11, cx - 8, cy + 4);
+    ctx.bezierCurveTo(cx - 9, cy, cx - 3, cy - 6, cx, cy - 12);
+    ctx.fillStyle = '#1d1a17';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,250,235,.85)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.45)';
+    ctx.fillRect(cx - 4, cy + 1, 2, 4);
   }
   if (t.center) {
     for (let i = 0; i < 4; i++) {
@@ -537,7 +770,9 @@ function drawDetails(ctx, t, x, y, ts, iconOf) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#000';
-    ctx.fillText(t.underConstruction ? '🚧' : iconOf(t.building), c, c + 1);
+    // Íconos propios (v0.7); el emoji queda de respaldo
+    const name = t.underConstruction ? 'barrier' : `b_${t.building}`;
+    if (!drawIcon(ctx, name, c, c, B * 0.56)) ctx.fillText(t.underConstruction ? '🚧' : iconOf(t.building), c, c + 1);
   }
   ctx.restore();
 }
@@ -610,6 +845,12 @@ export function drawMap(canvas, map, opts = {}) {
     ctx.lineWidth = 2;
     ctx.strokeRect(M + opts.hover.x * TS + 1, M + opts.hover.y * TS + 1, TS - 2, TS - 2);
   }
+}
+
+/** Dónde queda un sector en el lienzo, en unidades lógicas (para dibujar encima: v0.7). */
+export function tileBox(map, x, y) {
+  const TS = tileSize(map);
+  return { x: M + x * TS, y: M + y * TS, s: TS };
 }
 
 export function eventToTile(canvas, map, e) {

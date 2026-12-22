@@ -109,6 +109,24 @@ export const sfx = {
     this.play((a, t) => tone(a, 'sine', 900, 600, 0.05, 0.05, t));
   },
 
+  // Sirena de emergencia (v0.7): dos tonos que suben y bajan
+  siren() {
+    this.play((a, t) => {
+      for (let i = 0; i < 3; i++) {
+        tone(a, 'triangle', 620, 920, 0.42, 0.07, t + i * 0.5);
+        tone(a, 'triangle', 920, 620, 0.08, 0.05, t + i * 0.5 + 0.42);
+      }
+    });
+  },
+
+  // Radio: la cuadrilla sale
+  dispatch() {
+    this.play((a, t) => {
+      noise(a, 0.08, 'bandpass', 2200, 3, 0.08, t, 0.01);
+      tone(a, 'square', 1200, 1200, 0.05, 0.03, t + 0.09);
+    });
+  },
+
   // Error / no se puede
   nope() {
     this.play((a, t) => tone(a, 'triangle', 220, 160, 0.18, 0.08, t));

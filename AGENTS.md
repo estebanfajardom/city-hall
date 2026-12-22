@@ -530,6 +530,9 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
     mes), pero en los meses de gracia el saldo no baja y la tabla solo mostraba "Prepagar". Ahora tiene
     columna "Cuota del mes", nota de que se descuenta sola y "en gracia: solo intereses hasta la cuota
     N"; en celular la tabla se vuelve tarjetas.
+- Versión 0.5.0 "Tierra, riesgo y papeles" (2026-12-22, lista para publicar): todo el plan de abajo
+  (v0.5 a v0.9 eran etapas de trabajo; se publican juntas como 0.5.0, con una sola edición de la
+  Gaceta). `npm test` (10 archivos) OK y revisado en Chrome sin cabeza, escritorio y celular, es/en.
 
 ### Plan acordado (2026-12-22): v0.5 → v0.9, todo en UN solo push al final
 El dueño aprobó todo; se desarrolla en orden y se publica junto cuando todo esté probado.
@@ -552,6 +555,135 @@ El dueño aprobó todo; se desarrolla en orden y se publica junto cuando todo es
    inauguraciones (cortar la cinta) y rueda de prensa con reloj en escándalos y desastres.
 5. **v0.9 "Papeles"**: documentos falsos con inconsistencias visibles (sello, firma, fecha) y sesión
    del Concejo para lo grande.
+**Hecho v0.5 "Menos papel"** (sin publicar):
+- `ficha()` y `chip()` en views.js: tarjeta de archivo arriba de licencias, convenios, decretos,
+  peticiones, sobres, salvamento y cartas con efectos.
+  - Muestra lo que cuesta y lo que da en íconos: 💰 😊 🏭 ⚡ 🗑 👥 🤝 ⏳.
+  - Verde ayuda, rojo cuesta.
+  - En los convenios el color depende de la consecuencia: vender energía que no sobra sale en rojo.
+  - Nunca revela lo oculto: la licencia dice "si el terreno es bueno".
+  - `effectChips()` traduce cualquier efecto de applyEffects.
+- Se quitaron:
+  - El saludo, los párrafos de introducción y la lista de efectos de la licencia.
+  - Los bloques "Si se aprueba / Si se rechaza": `approveText`/`rejectText` quedan como tooltip de la fila.
+  - El memo de los convenios.
+  - El concepto de Hacienda del salvamento.
+- Las notas de los sobres son más cortas y la nota de la secretaria cabe en una línea (`.memo-line`).
+- El periódico muestra 4 noticias y pliega el resto (casi nunca hay más de 4).
+- La carta de bienvenida es más corta.
+- El tutorial tiene 19 pasos, con el nuevo "La ficha" al llegar la licencia, y bajó de 602 a 353 palabras.
+- El test de simulación exige ficha en todo documento de decisión.
+
+**Hecho v0.6 "Tierra"** (sin publicar):
+- Tipos de municipio en `js/data/biomes.js`: caribe, pacifico, andino, montana, llanura, arido.
+  - `newGame` sortea uno con su propio Rng (`seed ^ 0xb10e`) y queda en `state.map.biome`.
+  - `classic: true` (el tutorial) y las partidas viejas no tienen biome: plano de siempre, vecinos
+    puerto/sierra/valle, sin obras ni terrenos nuevos. Todo lo nuevo pregunta por `state.map.biome`.
+  - `generateMap(rng, null)` da exactamente el mismo plano de antes (comprobado en 300 semillas).
+  - `newGame({ biome })` fuerza uno (tests, bot).
+- Plano con biome: mar opcional (sin mar, los ríos salen por un borde: `tile.outflow`), valle con eje,
+  meandros (seno alrededor de la línea nacimiento → salida), playa (con palmera), manglar, selva,
+  páramo, desierto (cactus), volcán (no edificable, `map.volcano`), crudo (`tile.oil`, gota negra).
+- Terrenos nuevos con `like` en terrain.js: para las obras de siempre la playa cuenta como llanura, la
+  selva como bosque, etc. Reglas: `terrain` usa el "como cuenta", `real` el de verdad.
+  Construir en páramo, manglar o selva cuesta aprobación (`PROTECTED` en buildings.js; el parque no).
+- 6 obras con `geo: true` y `needs(map)`: aserradero, cantera (obras a ≤3 sectores −15%, chip en la
+  licencia), muelle pesquero, pozo petrolero, salinas, parque solar. El puerto ahora tiene `needs` (mar).
+- `js/resources.js`: el aserradero tala un bosque vecino al mes (30% + 15% por convenio; queda
+  `logged`) y sin bosque no produce; mina y pozo tienen `reserve` en meses (los convenios la gastan
+  más rápido) y agotados rinden 10% / 5%. Convenios de venta (vender_madera, _mineral, _crudo, _sal):
+  cualquier vecino los ofrece si la obra funciona; solo pagan mientras funcione.
+- Decreto `reforestacion` (Secretaría de Ambiente): con tierra talada, 2 sectores vuelven a ser bosque.
+- Vecinos según la geografía (`BIOMES[b].neighbors(map)`); nuevos: llanero, minero, costero.
+- Carta de bienvenida con una línea del tipo de municipio; título del plano con el tipo.
+- Balance (bot sensato, normal, 24 meses, 200 partidas): caribe 44%, pacífico 47%, andino 41%,
+  montaña 41%, llanos 38%, árido 46%. Para emparejar: el minero nos compra energía y el pozo quedó en
+  contaminación 6 / aprobación −1.
+- `tests/tierra.test.js`.
+
+**Hecho v0.7 "Gestión del riesgo"** (sin publicar):
+- `js/risk.js` (sin DOM): `planRisk` decide al crear la partida, con Rng propio (`seed ^ 0xd15a57e`),
+  si habrá desastre (20%), cuál (según el tipo de municipio; con volcán, casi siempre erupción) y en
+  qué mes (4 a meses−2). `state.risk.kinds` = lo posible aquí (para ofrecer prevención sin delatar).
+  Con volcán y sin erupción, 35% de partidas tienen una falsa alarma amarilla.
+- 9 desastres (`DISASTERS`): huracán, tsunami, terremoto, erupción, inundación, deslizamiento,
+  incendio, vendaval, sequía. Cada uno: `warn` (meses de aviso), `guard` (prevención que reduce
+  daños), `crew`, `area(map, rng)` (5 a 8 sectores de tierra).
+- Alertas (doc `alert`): aprobar = plan de contingencia (cuesta; +1 cuadrilla y la mitad de los daños).
+- El mes del desastre `startMonth` crea `state.emergency`; la interfaz abre el despacho (`showEmergency`
+  en ui.js): tocar sectores (número rojo = personas) para mandar cuadrillas (2, +1 bomberos, +1 plan),
+  con reloj que se apaga en Opciones (`settings.emergencyTimer`). `G.dispatchEmergency(state, picks)`
+  aplica daños: obras dañadas (`b.damaged`, sin producir), damnificados, cultivos, bosque quemado.
+  Si nadie despacha (tests, bots), `takeNext` la resuelve sin cuadrillas.
+- Aprobación: inmediata y un modificador que dura hasta las elecciones (+2 si atendió ≥55% de la
+  gente, hasta −3 si no). Nunca deja la aprobación en zona de revocatoria ni la caja en quiebra.
+- Después llegan: ayuda de la Nación (doc `aid`; si hay sobres sin descubrir, la Contraloría abre
+  investigación), plan de reconstrucción (doc `rebuild`, vuelve cada mes mientras haya obras dañadas;
+  el seguro paga 60%) y un sobre `kickback` con `reconstruction: true`.
+- Prevención: decretos `prep_bomberos`, `prep_alerta`, `prep_diques`, `prep_sismo`, `prep_seguro`
+  (Oficina de Gestión del Riesgo), solo donde ese riesgo existe; efecto `prep` en applyEffects.
+- Noticias que deja algo pasado durante el mes: `state.newsQueue` (lo consume simulateMonth).
+- Balance (bot sensato, mismas partidas): sin desastre 44%, bien atendido 37%, sin cuadrillas ~25%.
+- `tests/riesgo.test.js`; el bot despacha con `bestPicks` (policy.panic: no manda a nadie).
+
+**Íconos propios** (pedido del dueño, sin publicar): `js/icons.js`, dibujados en código (trazo de tinta,
+colores planos) en una cuadrícula de 24×24. Cada ícono es una lista `[d, relleno, grosor, trazo]`.
+- `glyph(nombre o emoji)` da el SVG para el HTML; los emojis conocidos se traducen solos (`chip()` ya lo
+  usa), y si no hay ícono sale el texto tal cual.
+- `drawIcon(ctx, nombre, x, y, lado)` dibuja con Path2D en el plano (obras: `b_<tipo>`, en obra: `barrier`).
+- Nombres: fichas (money, approval, trash...), obras `b_*`, tipos de municipio `m_*`, desastres `d_*`.
+- Los `icon` emoji de data/ siguen como respaldo; el HTML usa `buildingIcon`, `biomeIcon`, `disasterIcon`.
+- Para revisarlos se usó una galería `_icons.html` (ya borrada; se rehace en un minuto). Ícono nuevo = agregarlo aquí,
+  no usar emojis sueltos en la interfaz.
+
+**Hecho v0.8 "Plan de Desarrollo"** (sin publicar). Todo en `js/plan.js` (sin DOM), solo en partidas con
+`state.plan` (las que tienen tipo de municipio); el tutorial y las partidas viejas no lo tienen.
+- Promesas (`PROMISES`, 11): obras, aire, deuda, crecer, impuestos (bajarlos 10% sin subirlos nunca),
+  luz, vecinos (convenios firmados), limpias (ningún sobre), verde (si hay páramo/manglar/selva/bosque),
+  riesgo (2 medidas de prevención), barrios (peticiones aprobadas). Cada una: `goal(state)` (escala con
+  la duración), `text(goal, l)`, `check(state, plan)` → `{ ok, now(l) }`, `when(state)` opcional.
+  - `planOffer` sortea 6 con Rng propio (`seed ^ 0x9a1a5ed`); en el mes 1 llega el doc `plan` (después de
+    la carta): se tocan 3 tarjetas (`doc.sel`) y se firma (solo sello de aprobar; `canApprove` exige 3).
+  - `planMonth` anota apagones y la tarifa más alta; `planMidterm` saca la noticia de mitad de periodo.
+  - En las elecciones (`checkEnd`), `planResult`: +2 por cumplida, −3 por incumplida (una sola vez).
+  - Tablero: tarjeta "Promesas 2/3" que abre el panel (`planPanelHTML`); el final muestra cuáles.
+  - Balance (bot, normal, 24 meses): sin plan 39–44%, promesas al azar igual, fáciles 46–49%,
+    difíciles 31–38%. Escoger bien importa; escoger al azar no regala nada.
+- Inauguraciones: la obra buena más cara que termina en el mes deja `state.ribbon`; el mes siguiente
+  llega la invitación (doc `ribbon`, arriba de la bandeja). Asistir cuesta $2.000 y abre el minijuego
+  (`showRibbon` en ui.js): las tijeras van y vienen, tocar sobre la marca dorada. `cut` 0..1:
+  ≥0.8 perfecto (+2 y foto), ≥0.35 normal (+1), menos "las tijeras no cortaban" (+1, noticia chistosa).
+  Sin reloj (Opciones) las tijeras se quedan quietas en el centro.
+- Rueda de prensa: `queuePress(state, topic)` desde obra abandonada, crédito con financiera,
+  investigación abierta, alerta ambiental (economy.js) y desastre (`dispatchEmergency`); gana el tema
+  más grave y no se repite antes de 3 meses. El mes siguiente `startPress` arma 3 preguntas (periodista
+  y medio al azar, respuestas barajadas): +1 convence, 0 pasa, −1 hunde; sin contestar a tiempo −1
+  (`PRESS_SECONDS` 12, se apaga con el mismo interruptor de Opciones, ahora "Reloj en emergencias y
+  prensa"). Respuestas `lie`: si hay sobres sin descubrir, mentir sube la corrupción 4 puntos.
+  Nunca deja la aprobación en zona de revocatoria. Sin nadie que la dé (bots), `takeNext` la cancela: −1.
+- Íconos nuevos: `scissors`, `mic`, `plan`. `tests/plan.test.js`. Se revisó con un harness `_v8.html` (ya borrado; ver sección 8)
+  que arma la partida, la guarda y abre `index.html` en un iframe en el paso pedido.
+
+**Hecho v0.9 "Papeles"** (sin publicar). Todo en `js/papers.js` (sin DOM), solo en partidas con
+`state.papers` (`setupPapers`, Rng propio `seed ^ 0xc0c0a`: secretario de Hacienda departamental y
+Concejo de 9).
+- Cuentas de cobro (doc `invoice`, desde el mes 3, 30% de los meses): de un contratista, un vecino
+  (`issuerCity`, no `city`, para que la vista no la tome por un convenio) o la Gobernación. 40% son
+  falsas, con 2 pistas en fácil, 1–2 en normal y 1 en difícil: firma (otro nombre de pila, mismos
+  apellidos), sello (nombre mal escrito; en fácil y normal, otra tinta), fecha imposible (31 de abril,
+  30 de febrero…) y NIT (solo contratistas). `issuerOf` = lo de verdad; `shownOf` = lo que dice el papel.
+  - Directorio (`directoryHTML`): botón en el tablero y en el escritorio cuando hay una cuenta.
+  - Pagar una falsa: se pierde, −2, noticia y rueda de prensa `fraud`. Rechazarla: +1 y captura.
+    Rechazar una de verdad: el mes siguiente llega el fallo del juzgado (carta con efectos: 125% y −1).
+  - Balance (bot): sin papeles 47%, revisando 44%, pagando todo 38%, rechazando todo 35%.
+- Concejo: obras desde `BIG` ($110.000 × costMult) y decretos que suben impuestos (`needsCouncil`).
+  `decide('approve')` vota solo si nadie abrió la sesión (bots). En la interfaz (`showCouncil`), el
+  hemiciclo muestra la postura de cada concejal (sí ≥ 0.62, no ≤ 0.38, indeciso en medio; depende de
+  la aprobación, del partido y del proyecto). Con gobierno e independientes no decididos se puede hacer
+  un trato ("mermelada": vota sí, +3 de corrupción); con la oposición no. Mayoría: 5. Negado = rechazado.
+- Íconos nuevos: `directory`, `council`. `sealSVG` acepta el texto del centro.
+- `tests/papeles.test.js`. Revisado con un harness `_v9.html` (ya borrado).
+
 Cuidar en todas: partidas guardadas (lo nuevo solo en partidas nuevas), Villa del Ensayo igual para
 todos, minijuegos usables con el dedo y reloj que se pueda apagar en Opciones, bot y es/en, Gaceta.
 - Publicado: repo `github.com/estebanfajardom/city-hall` (rama `main`) conectado a Vercel (preset

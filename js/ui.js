@@ -2,17 +2,20 @@
 // Escena: pared del fondo (room.js) + escritorio con plano, carpeta de trabajo y bandejas.
 import * as G from './game.js';
 import { Rng } from './rng.js';
-import { drawMap, eventToTile, sectorName, siteContext } from './map.js';
+import { drawMap, eventToTile, sectorName, siteContext, tileBox } from './map.js';
 import { TERRAIN } from './data/terrain.js';
 import { DIFFICULTIES } from './data/difficulty.js';
 import { BUILDINGS } from './data/buildings.js';
 import { TRADE_KINDS } from './data/cities.js';
+import { BIOMES } from './data/biomes.js';
+import { glyph, buildingIcon, biomeIcon } from './icons.js';
 import { cityName as randomCityName } from './data/names.js';
 import { computeBalance } from './economy.js';
 import { debtIndicators, lightName, restrictions } from './banking.js';
 import { pressure } from './pressure.js';
 import { integrityLevel, corruptionOf, entityName } from './corruption.js';
-import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML } from './views.js';
+import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML, emergencyHTML, emergencyResultHTML, planPanelHTML, ribbonHTML, pressHTML, pressResultHTML, directoryHTML, councilHTML } from './views.js';
+import { planStatus, PRESS_SECONDS } from './plan.js';
 import { CHANGELOG, newerThan } from './data/changelog.js';
 import { VERSION } from './version.js';
 import { bankHTML } from './bankview.js';
@@ -305,7 +308,7 @@ function showSetup(keep = null) {
     };
   };
 
-  openModal('setup', setupHTML(canContinue, defaults) + `<button class="corner-opt" data-options>⚙ ${T('Opciones', 'Options')}</button>`, (root) => {
+  openModal('setup', setupHTML(canContinue, defaults) + `<button class="corner-opt" data-options>${glyph('gear')} ${T('Opciones', 'Options')}</button>`, (root) => {
     root.querySelectorAll('[data-lang]').forEach((b) =>
       b.addEventListener('click', () => {
         const keepNow = current(root);
@@ -407,6 +410,27 @@ function bindOnce() {
     if (b.dataset.open === 'bank') openBank();
     else if (b.dataset.open === 'options') showOptions(true);
     else if (b.dataset.open === 'map') toggleMap();
+    else if (b.dataset.open === 'plan') showPlan();
+    else if (b.dataset.open === 'directory') showDirectory();
+  });
+  // v0.8: marcar las promesas del Plan de Desarrollo sobre el documento
+  $('#doc-holder').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-promise]');
+    if (!b || !state?.desk || state.desk.kind !== 'plan' || busy) return;
+    const sel = (state.desk.sel ||= []);
+    const id = b.dataset.promise;
+    if (sel.includes(id)) sel.splice(sel.indexOf(id), 1);
+    else if (sel.length < 3) sel.push(id);
+    else {
+      sfx.nope();
+      return toast(T('Ya marcó tres. Desmarque una para cambiarla.', 'You already ticked three. Untick one to swap it.'), 'bad');
+    }
+    sfx.pen();
+    persist();
+    const ws = $('#workspace');
+    const top = ws.scrollTop;
+    renderDesk();
+    ws.scrollTop = top;
   });
   $('#board').addEventListener('click', (e) => {
     if (e.target.closest('[data-close-map]')) {
@@ -458,7 +482,10 @@ function onToolClick(e) {
   const act = el.dataset.act;
   if (!act) return;
   if (act === 'take') takeDoc();
-  else if (act === 'relocate') {
+  else if (act === 'directory') {
+    sfx.paper();
+    showDirectory();
+  } else if (act === 'relocate') {
     pickMode = !pickMode;
     counterOpen = false;
     sfx.click();
@@ -584,6 +611,10 @@ async function stampDoc(action) {
       sfx.nope();
       return toast(chk.msg, 'bad');
     }
+    // v0.8: asistir a la inauguración = cortar la cinta antes de sellar
+    if (state.desk.kind === 'ribbon') return showRibbon(state.desk);
+    // v0.9: lo grande pasa por el Concejo
+    if (G.needsCouncil(state, state.desk)) return showCouncil();
   }
   await stampAndSend(action, {});
 }
@@ -675,6 +706,272 @@ function renderAll() {
   renderDesk();
   renderTools();
   music.setStress(stress(state));
+  // v0.7: el mes del desastre empieza con el despacho de cuadrillas (también al continuar una partida)
+  if (state.emergency && !state.status && modalKind !== 'emergency') showEmergency();
+  // v0.8: después de un escándalo o un desastre, la rueda de prensa (cuando no haya otra ventana)
+  else if (state.press && !state.emergency && !state.status && !modalKind) showPress();
+}
+
+// ---------------------------------------------------------------------------
+// Plan de Desarrollo (v0.8): panel de promesas, inauguración y rueda de prensa
+// ---------------------------------------------------------------------------
+function showDirectory() {
+  openModal('directory', directoryHTML(state), (root) => root.querySelector('[data-close]').addEventListener('click', closeModal));
+}
+
+// v0.9: sesión del Concejo. Tocar un concejal abre el trato; "Llamar a votación" muestra los votos uno
+// por uno; al final se sella el documento según el resultado.
+function showCouncil() {
+  const doc = state.desk;
+  G.councilFor(state);
+  persist();
+  let sel = null;
+  let shown = null;
+  const draw = () =>
+    openModal('council', councilHTML(state, doc, { sel, shown }), (root) => {
+      root.addEventListener('click', async (e) => {
+        const seat = e.target.closest('[data-seat]');
+        if (seat) {
+          if (seat.getAttribute('aria-disabled') === 'true') return sfx.nope();
+          sel = +seat.dataset.seat;
+          sfx.click();
+          return draw();
+        }
+        if (e.target.closest('[data-unsel]')) {
+          sel = null;
+          return draw();
+        }
+        const deal = e.target.closest('[data-deal]');
+        if (deal) {
+          G.councilDeal(state, +deal.dataset.deal);
+          sel = null;
+          sfx.pen();
+          persist();
+          renderLedger();
+          return draw();
+        }
+        if (e.target.closest('[data-withdraw]')) {
+          closeModal();
+          return toast(T('Proyecto retirado. Sigue en su escritorio.', 'Project withdrawn. It stays on your desk.'));
+        }
+        if (e.target.closest('[data-vote]')) {
+          G.councilCall(state);
+          persist();
+          sel = null;
+          const n = state.papers.council.length;
+          for (shown = 0; shown <= n; shown++) {
+            draw();
+            if (shown < n) {
+              sfx.stamp();
+              await wait(motion() ? 280 : 0);
+            }
+          }
+          shown = n;
+          return draw();
+        }
+        if (e.target.closest('[data-done]')) {
+          const r = doc.session.result;
+          closeModal();
+          if (r.passed) return stampAndSend('approve', {});
+          await stampAndSend('reject', {});
+          return toast(T(`El Concejo hundió el proyecto: ${r.yes} a ${r.no}.`, `The Council voted it down: ${r.yes} to ${r.no}.`), 'bad');
+        }
+      });
+    });
+  draw();
+}
+
+function showPlan() {
+  openModal('plan', planPanelHTML(state), (root) => root.querySelector('[data-close]').addEventListener('click', closeModal));
+}
+
+// Cortar la cinta: las tijeras van y vienen sobre la cinta; tocar cuando estén en la marca.
+// Sin reloj (Opciones), las tijeras se quedan quietas en el centro.
+function showRibbon(doc) {
+  const timed = settings.emergencyTimer !== false;
+  let raf = 0;
+  let done = false;
+  const t0 = performance.now();
+  const pos = () => (timed ? 0.5 + 0.46 * Math.sin((performance.now() - t0) / 380) : 0.5);
+  openModal('ribbon', ribbonHTML(state, doc, { timed }), (root) => {
+    const sc = root.querySelector('[data-scissors]');
+    const stage = root.querySelector('.rb-stage');
+    const tick = () => {
+      sc.style.left = `${(pos() * 100).toFixed(2)}%`;
+      if (!done) raf = requestAnimationFrame(tick);
+    };
+    const cut = async () => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      const p = pos();
+      sc.style.left = `${(p * 100).toFixed(2)}%`;
+      const quality = Math.max(0, 1 - Math.abs(p - 0.5) * 2.6);
+      stage.classList.add(quality >= 0.35 ? 'cut' : 'botched');
+      stage.style.setProperty('--at', `${(p * 100).toFixed(2)}%`);
+      sfx.stamp();
+      await wait(motion() ? 900 : 200);
+      closeModal();
+      await stampAndSend('approve', { cut: quality });
+    };
+    for (const el of root.querySelectorAll('[data-cut]')) el.addEventListener('click', cut);
+    stage.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), cut()));
+    tick();
+  });
+}
+
+let pressClock = null;
+function showPress() {
+  const timed = settings.emergencyTimer !== false;
+  const answers = [];
+  sfx.newspaper();
+  const ask = (i) => {
+    if (i >= state.press.questions.length) return finish();
+    let left = PRESS_SECONDS;
+    let answered = false;
+    openModal('press', pressHTML(state, i, { timed }), (root) => {
+      const bar = root.querySelector('[data-time]');
+      const next = (k) => {
+        if (answered) return;
+        answered = true;
+        clearInterval(pressClock);
+        pressClock = null;
+        answers[i] = k;
+        if (k == null) sfx.nope();
+        else sfx.pen();
+        setTimeout(() => ask(i + 1), motion() ? 250 : 0);
+      };
+      for (const b of root.querySelectorAll('[data-answer]')) b.addEventListener('click', () => next(+b.dataset.answer));
+      clearInterval(pressClock);
+      if (timed) {
+        pressClock = setInterval(() => {
+          left -= 0.25;
+          if (bar) bar.style.width = `${Math.max(0, (left / PRESS_SECONDS) * 100)}%`;
+          if (left <= 0) next(null);
+        }, 250);
+      }
+    });
+  };
+  const finish = () => {
+    const rep = G.answerPress(state, answers);
+    persist();
+    openModal('press-result', pressResultHTML(state, rep), (root) =>
+      root.querySelector('[data-close]').addEventListener('click', () => {
+        closeModal();
+        sfx.paper();
+        renderAll();
+      }),
+    );
+    renderLedger();
+  };
+  ask(0);
+}
+
+// ---------------------------------------------------------------------------
+// Emergencia (v0.7): tocar los sectores afectados para mandar las cuadrillas, contra el reloj
+// ---------------------------------------------------------------------------
+let emergencyClock = null;
+function showEmergency() {
+  const e = state.emergency;
+  const picks = new Set();
+  const timed = settings.emergencyTimer !== false;
+  const total = 14 + e.tiles.length * 2; // segundos
+  let left = total;
+  let done = false;
+  sfx.siren();
+  music.setStress(1, true);
+  openModal('emergency', emergencyHTML(state, { timed }), (root) => {
+    const canvas = root.querySelector('.em-map');
+    const crews = root.querySelector('[data-crews]');
+    const bar = root.querySelector('[data-time]');
+    const draw = () => {
+      drawMap(canvas, state.map, { iconOf: (type) => BUILDINGS[type].icon });
+      const ctx = canvas.getContext('2d');
+      // Oscurecer lo que no está afectado, para que resalte lo que sí
+      const hit = new Set(e.tiles.map((it) => `${it.x},${it.y}`));
+      ctx.fillStyle = 'rgba(30,20,10,.32)';
+      for (const tt of state.map.tiles) {
+        if (hit.has(`${tt.x},${tt.y}`)) continue;
+        const b = tileBox(state.map, tt.x, tt.y);
+        ctx.fillRect(b.x, b.y, b.s, b.s);
+      }
+      for (const it of e.tiles) {
+        const b = tileBox(state.map, it.x, it.y);
+        const on = picks.has(`${it.x},${it.y}`);
+        ctx.fillStyle = on ? 'rgba(40,110,190,.30)' : 'rgba(200,45,20,.22)';
+        ctx.fillRect(b.x, b.y, b.s, b.s);
+        ctx.strokeStyle = on ? '#1d4f8f' : '#b3220f';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(b.x + 1.5, b.y + 1.5, b.s - 3, b.s - 3);
+        // Insignia: cuántas personas (rojo) o la cuadrilla ya en camino (azul con cruz)
+        const cx = b.x + b.s / 2;
+        const cy = b.y + b.s / 2;
+        const r = b.s * 0.3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = on ? '#1d4f8f' : '#b3220f';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        if (on) {
+          const a = r * 0.55;
+          const w = r * 0.22;
+          ctx.fillRect(cx - w, cy - a, w * 2, a * 2);
+          ctx.fillRect(cx - a, cy - w, a * 2, w * 2);
+        } else {
+          ctx.font = `bold ${Math.round(r * 1.25)}px Georgia, serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(it.w), cx, cy + 1);
+        }
+      }
+      const free = e.crews - picks.size;
+      const truck = glyph('firetruck');
+      crews.innerHTML = `${truck.repeat(free)}<span class="em-used">${truck.repeat(picks.size)}</span> ${T(`${free} disponible(s)`, `${free} available`)}`;
+    };
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearInterval(emergencyClock);
+      emergencyClock = null;
+      const rep = G.dispatchEmergency(state, [...picks]);
+      persist();
+      sfx.stamp();
+      openModal('emergency-result', emergencyResultHTML(state, rep), (r2) =>
+        r2.querySelector('[data-close]').addEventListener('click', () => {
+          closeModal();
+          sfx.paper();
+          renderAll();
+        }),
+      );
+      renderLedger();
+      renderMap();
+    };
+    canvas.addEventListener('click', (ev) => {
+      const t = eventToTile(canvas, state.map, ev);
+      if (!t || done) return;
+      const key = `${t.x},${t.y}`;
+      if (!e.tiles.some((it) => it.x === t.x && it.y === t.y)) return sfx.nope();
+      if (picks.has(key)) picks.delete(key);
+      else if (picks.size < e.crews) {
+        picks.add(key);
+        sfx.dispatch();
+      } else return sfx.nope();
+      draw();
+    });
+    root.querySelector('[data-dispatch]').addEventListener('click', finish);
+    draw();
+    clearInterval(emergencyClock);
+    if (timed) {
+      emergencyClock = setInterval(() => {
+        left -= 0.25;
+        if (bar) bar.style.width = `${Math.max(0, (left / total) * 100)}%`;
+        if (left <= 0) finish();
+      }, 250);
+    }
+  });
 }
 
 function renderLedger() {
@@ -710,6 +1007,7 @@ function renderLedger() {
       `<span class="meter"><i style="width:${ap}%"></i><b style="left:${target}%"></b></span>`,
     ),
     integrityCard(),
+    planCard(),
     card(
       T('Contaminación', 'Pollution'),
       `${Math.round(state.pollution)}`,
@@ -729,10 +1027,21 @@ function renderLedger() {
       b.wasteOverflow ? 'bad' : '',
     ),
     `<div class="ledger-btns">
-      <button class="icon-btn map-btn" data-open="map" title="${T('Plano del municipio', 'Town map')}" aria-label="${T('Plano', 'Map')}">🗺</button>
-      <button class="icon-btn" data-open="bank" title="${T('Bancos', 'Banks')}" aria-label="${T('Bancos', 'Banks')}">🏦</button>
-      <button class="icon-btn" data-open="options" title="${T('Opciones y menú', 'Options and menu')}" aria-label="${T('Opciones', 'Options')}">⚙</button></div>`,
+      <button class="icon-btn map-btn" data-open="map" title="${T('Plano del municipio', 'Town map')}" aria-label="${T('Plano', 'Map')}">${glyph('map')}</button>
+      <button class="icon-btn" data-open="bank" title="${T('Bancos', 'Banks')}" aria-label="${T('Bancos', 'Banks')}">${glyph('bank')}</button>
+      ${state.papers ? `<button class="icon-btn" data-open="directory" title="${T('Directorio de firmas y sellos', 'Directory of signatures and seals')}" aria-label="${T('Directorio', 'Directory')}">${glyph('directory')}</button>` : ''}
+      <button class="icon-btn" data-open="options" title="${T('Opciones y menú', 'Options and menu')}" aria-label="${T('Opciones', 'Options')}">${glyph('gear')}</button></div>`,
   ].join('');
+}
+
+// v0.8: avance del Plan de Desarrollo (abre el panel de promesas)
+function planCard() {
+  const list = planStatus(state);
+  if (!list.length) return '';
+  const ok = list.filter((x) => x.ok).length;
+  return `<button class="stat stat-btn plan-card" data-open="plan" title="${T('Promesas de campaña', 'Campaign promises')}">
+    <span class="label">${T('Promesas', 'Promises')}</span><span class="value">${ok} / ${list.length}</span>
+    <span class="sub">${list.map((x) => `<i class="pr-dot ${x.ok ? 'good' : 'bad'}"></i>`).join('')} ${T('van bien', 'on track')}</span></button>`;
 }
 
 // Medidor de corrupción (v0.5), tipo el honor de RDR2: la barra muestra la integridad (100 − corrupción)
@@ -756,6 +1065,9 @@ function tileInfo(t) {
     if (c.coastal) parts.push(T('costero', 'coastal'));
   }
   if (t.mineral) parts.push(T('◆ yacimiento mineral', '◆ mineral deposit'));
+  if (t.oil) parts.push(T('🛢 hay crudo', '🛢 crude oil'));
+  if (t.logged) parts.push(T('talado', 'logged'));
+  if (t.terrain === 'volcan') parts.push(T('activo', 'active'));
   if (t.center) parts.push(T('casco urbano', 'town center'));
   let extra = '';
   if (t.building) {
@@ -763,7 +1075,14 @@ function tileInfo(t) {
     if (t.underConstruction) extra = `<br>🚧 ${tr(def.name)} ${T('en construcción', 'under construction')}`;
     else {
       const b = state.buildings.find((b) => b.x === t.x && b.y === t.y);
-      extra = `<br>${def.icon} ${tr(def.name)}: ${shortEffects(b?.monthly)}${b?.floodRisk ? ` · <span class="bad">${T('inundable', 'floodable')}</span>` : ''}`;
+      const res = !b
+        ? ''
+        : b.depleted
+          ? ` · <span class="bad">${b.type === 'aserradero' ? T('sin bosque', 'no forest left') : T('agotado', 'exhausted')}</span>`
+          : b.reserve != null
+            ? ` · ${T(`reserva: ${b.reserve} meses`, `reserves: ${b.reserve} months`)}`
+            : '';
+      extra = `<br>${buildingIcon(t.building)} ${tr(def.name)}: ${shortEffects(b?.monthly)}${res}${b?.floodRisk ? ` · <span class="bad">${T('inundable', 'floodable')}</span>` : ''}`;
     }
   }
   return parts.join(' · ') + extra;
@@ -779,7 +1098,9 @@ function renderMap() {
     iconOf: (type) => BUILDINGS[type].icon,
   });
   $('#board').classList.toggle('picking', pickMode);
-  $('#map-title').textContent = T(`Plano de ${state.cityName}`, `Map of ${state.cityName}`);
+  const biome = BIOMES[state.map.biome];
+  $('#map-title').innerHTML =
+    esc(T(`Plano de ${state.cityName}`, `Map of ${state.cityName}`)) + (biome ? `<span class="map-biome"><span class="sep"> · </span>${biomeIcon(state.map.biome)} ${esc(tr(biome.name))}</span>` : '');
   $('#map-info').innerHTML = pickMode
     ? T(
         '<b>Reubicación:</b> toque el nuevo sector (Esc para cancelar). La primera vez cuesta 10% más.',
@@ -801,7 +1122,7 @@ function renderContracts() {
   const mods = state.modifiers.map((m) => `<li><span>${esc(tr(m.label))}</span><span>${m.monthsLeft} m</span></li>`);
   const loans = state.loans.map(
     (l) =>
-      `<li><span>🏦 ${esc(l.bankName)}</span><span>${l.status === 'pending' ? T('por desembolsar', 'to be disbursed') : `${money(l.balance)} · ${l.term - l.monthsPaid} m`}</span></li>`,
+      `<li><span>${glyph('bank')} ${esc(l.bankName)}</span><span>${l.status === 'pending' ? T('por desembolsar', 'to be disbursed') : `${money(l.balance)} · ${l.term - l.monthsPaid} m`}</span></li>`,
   );
   const r = restrictions(state);
   const limits = [];
@@ -839,8 +1160,10 @@ function renderActions() {
   const d = state.desk;
   const canCounter = d && (d.kind === 'trade' || d.kind === 'proposal') && !d.noCounter;
   $('#actions').innerHTML =
-    d && (d.kind === 'trade' || d.kind === 'proposal')
-      ? `${d.kind === 'proposal' ? `<button class="btn ${pickMode ? 'active' : ''}" data-act="relocate">📍 ${pickMode ? T('Cancelar', 'Cancel') : T('Reubicar', 'Relocate')}</button>` : ''}
+    d?.kind === 'invoice'
+      ? `<button class="btn" data-act="directory">${glyph('directory')} ${T('Directorio', 'Directory')}</button>`
+      : d && (d.kind === 'trade' || d.kind === 'proposal')
+      ? `${d.kind === 'proposal' ? `<button class="btn ${pickMode ? 'active' : ''}" data-act="relocate">${glyph('pin')} ${pickMode ? T('Cancelar', 'Cancel') : T('Reubicar', 'Relocate')}</button>` : ''}
          <button class="btn ${counterOpen ? 'active' : ''}" data-act="counter" ${canCounter ? '' : 'disabled'}>✉ ${counterOpen ? T('Cerrar', 'Close') : T('Contraoferta', 'Counteroffer')}</button>`
       : '';
   const ink = INK();
@@ -848,6 +1171,8 @@ function renderActions() {
     ? stampBtn('approve', ink.approve, true) + stampBtn('reject', ink.reject, true)
     : d.kind === 'letter'
       ? stampBtn('archive', ink.archive)
+      : d.kind === 'plan'
+        ? stampBtn('approve', ink.approve) // el Plan se firma, no se rechaza
       : stampBtn('approve', ink.approve) + stampBtn('reject', ink.reject);
 }
 

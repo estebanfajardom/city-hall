@@ -21,8 +21,8 @@ const STEPS = [
     text: (s) => {
       const sec = s.staff.secretary;
       return T(
-        `Soy ${esc(sec.name)}, ${sec.female ? 'su secretaria' : 'su secretario'} privad${sec.female ? 'a' : 'o'}. Antes de que empiece a firmar, permítame mostrarle la oficina. Es un minuto.<br><br><b>Esto es un tutorial</b> en un municipio de práctica: apruebe, rechace o pida créditos sin miedo, porque nada de esto cuenta. Al terminar pasa a su despacho de verdad.`,
-        `I'm ${esc(sec.name)}, your private secretary. Before you start signing, allow me to show you around the office. It'll only take a minute.<br><br><b>This is a tutorial</b> in a practice town: approve, reject or borrow without fear, none of it counts. When we're done you'll move to your real office.`,
+        `Soy ${esc(sec.name)}, ${sec.female ? 'su secretaria' : 'su secretario'} privad${sec.female ? 'a' : 'o'}. Le muestro la oficina en un minuto.<br><br><b>Esto es un tutorial</b> en un municipio de práctica: nada de lo que haga aquí cuenta.`,
+        `I'm ${esc(sec.name)}, your private secretary. Let me show you around; it'll take a minute.<br><br><b>This is a tutorial</b> in a practice town: nothing you do here counts.`,
       );
     },
   },
@@ -31,8 +31,8 @@ const STEPS = [
     title: () => T('La libreta de la Tesorería', 'The Treasury ledger'),
     text: (s) =>
       T(
-        `Aquí está el pulso de ${esc(s.cityName)}: dinero en caja, deuda, población, aprobación, contaminación, energía y basura. La línea negra en la barra de aprobación es la meta (${s.rules.electionTarget}%): llegue a ella al final del periodo y su movimiento gana las elecciones.`,
-        `Here is the pulse of ${esc(s.cityName)}: cash on hand, debt, population, approval, pollution, energy and waste. The little black line on the approval bar is the target (${s.rules.electionTarget}%): reach it by the end of your term and your movement wins the election.`,
+        `El pulso de ${esc(s.cityName)}: dinero, deuda, aprobación y más. La rayita negra es la meta (${s.rules.electionTarget}%): llegue a ella al final y gana las elecciones.`,
+        `The pulse of ${esc(s.cityName)}: money, debt, approval and more. The little black line is the target (${s.rules.electionTarget}%): reach it by the end and you win the election.`,
       ),
   },
   {
@@ -40,14 +40,14 @@ const STEPS = [
     title: (s) => T(`El plano de ${esc(s.cityName)}`, `The map of ${esc(s.cityName)}`),
     text: () =>
       T(
-        'Cada sector tiene su terreno: cordillera, río, mar, humedal, vega fértil, bosque. Páselo con el cursor (o tóquelo) para consultarlo. La misma obra puede ser un éxito en un sitio y un desastre en otro.',
-        'Every sector has its own ground: mountains, river, sea, wetland, fertile bottomland, forest. Hover over it (or tap it) to inspect it. The same project can be a success in one place and a disaster in another.',
+        'Cada sector tiene su terreno; páselo con el cursor (o tóquelo). La misma obra puede ser un éxito aquí y un desastre allá.',
+        'Every sector has its own ground; hover over it (or tap it). The same project can be a success here and a disaster there.',
       ),
   },
   {
     target: ['#inbox .tray-box', '#inbox'],
     title: () => T('La bandeja de entrada', 'The inbox'),
-    text: () => T('Cada mes la correspondencia llega aquí. Tome el primer sobre y ábralo sobre el escritorio.', 'Every month the mail arrives here. Take the first envelope and open it on the desk.'),
+    text: () => T('Aquí llega la correspondencia del mes. Tome el primer sobre.', "This month's mail arrives here. Take the first envelope."),
     hint: () => T('Haga clic en la bandeja', 'Click the tray'),
     wait: (s) => !!s.desk,
     skip: (s) => !s.desk && !s.inbox.length,
@@ -57,8 +57,8 @@ const STEPS = [
     title: () => T('Sobre su escritorio', 'On your desk'),
     text: () =>
       T(
-        'Las licencias llegan en sobre de manila; los convenios de otros municipios, con lacre; los memorandos de su gabinete, en carpeta; y las peticiones de la gente, escritas a mano. Léalos con calma: aquí nadie lo apresura.',
-        "Permits come in manila envelopes; agreements from other towns, with a wax seal; memos from your cabinet, in a folder; and petitions from the people, handwritten. Read them calmly: nobody's rushing you here.",
+        'Licencias en sobre de manila, convenios con lacre, peticiones a mano. Aquí nadie lo apresura.',
+        'Permits in manila envelopes, agreements with a wax seal, petitions by hand. Nobody is rushing you here.',
       ),
     skip: (s) => !s.desk,
   },
@@ -67,8 +67,8 @@ const STEPS = [
     title: () => T('Los sellos', 'The stamps'),
     text: () =>
       T(
-        'Toda decisión se sella. Las cartas solo se archivan; lo demás se aprueba o se rechaza. Selle este documento cuando lo haya leído.',
-        'Every decision gets stamped. Letters are just filed; everything else is approved or rejected. Stamp this document once you have read it.',
+        'Toda decisión se sella: se aprueba o se rechaza (las cartas solo se archivan). Selle este documento.',
+        'Every decision gets stamped: approve or reject (letters are just filed). Stamp this document.',
       ),
     hint: () => T('Golpee el sello', 'Bring down the stamp'),
     wait: (s, snap) => s.outbox > snap.outbox,
@@ -79,8 +79,8 @@ const STEPS = [
     title: () => T('Despachado', 'Done'),
     text: () =>
       T(
-        'Lo sellado sale por esta bandeja y ya no vuelve. Piénselo antes de golpear el sello: firmar es fácil, deshacer no.',
-        "Whatever you stamp leaves through this tray and never comes back. Think before you stamp: signing is easy, undoing isn't.",
+        'Lo sellado sale por aquí y no vuelve. Firmar es fácil; deshacer, no.',
+        "Whatever you stamp leaves here and never comes back. Signing is easy; undoing isn't.",
       ),
   },
   {
@@ -92,12 +92,22 @@ const STEPS = [
     skip: (s) => !s.desk && !s.inbox.length,
   },
   {
+    target: ['#workspace .ficha', '#workspace'],
+    title: () => T('La ficha', 'The summary card'),
+    text: () =>
+      T(
+        'Arriba de cada documento va la ficha: lo que cuesta y lo que da. <b>Verde</b> le ayuda, <b>rojo</b> le cuesta. El resto del papel es para quien quiera los detalles.',
+        'On top of every document there is a summary card: what it costs and what it gives. <b>Green</b> helps you, <b>red</b> costs you. The rest of the paper is for whoever wants the details.',
+      ),
+    skip: () => !document.querySelector('#workspace .ficha'),
+  },
+  {
     target: ['#board .map-paper', '#workspace .fields'],
     title: () => T('Desconfíe del estudio de suelos', "Don't trust the soil study"),
     text: () =>
       T(
-        'El círculo rojo del plano marca dónde quieren construir. Compare el terreno que declara el contratista con el que muestra el plano: algunos mienten. Los contratistas vuelven una y otra vez, así que irá aprendiendo en quién confiar.',
-        "The red circle on the map marks where they want to build. Compare the ground the contractor declares with what the map shows: some of them lie. Contractors come back again and again, so you'll learn whom to trust.",
+        'El círculo rojo marca dónde quieren construir. Compare el terreno que dice el contratista con el del plano: algunos mienten.',
+        'The red circle marks where they want to build. Compare the ground the contractor claims with the map: some of them lie.',
       ),
     skip: (s) => !isLicense(s),
   },
@@ -106,8 +116,8 @@ const STEPS = [
     title: () => T('Negociar', 'Negotiate'),
     text: () =>
       T(
-        'Si el precio no le convence, mande una contraoferta: la respuesta llega el mes siguiente. Si el sitio es malo, reubique la obra en el plano (cuesta un 10% más). Eso sí, sin abusar: los vecinos se ofenden.',
-        "If the price doesn't convince you, send a counteroffer: the answer arrives next month. If the site is bad, relocate the project on the map (it costs 10% more). Just don't overdo it: the neighbors get offended.",
+        '¿Precio alto? Mande una contraoferta. ¿Sitio malo? Reubique la obra (+10%). Sin abusar.',
+        "Price too high? Send a counteroffer. Bad site? Relocate the project (+10%). Don't overdo it.",
       ),
     skip: () => !document.querySelector('#actions .btn'),
   },
@@ -116,8 +126,8 @@ const STEPS = [
     title: () => T('Decida', 'Decide'),
     text: () =>
       T(
-        'Cuando tenga claro qué hacer con esta licencia, apruébela, recházela o mande una contraoferta. Recuerde: el terreno que dice el contratista no es el que muestra el plano.',
-        "Once you know what to do with this permit, approve it, reject it or send a counteroffer. Remember: the ground the contractor declares is not what the map shows.",
+        'Apruebe, rechace o negocie esta licencia. Ojo: el terreno que dice no es el del plano.',
+        'Approve, reject or negotiate this permit. Careful: the ground it claims is not what the map shows.',
       ),
     hint: () => T('Selle la licencia', 'Stamp the permit'),
     wait: (s, snap) => s.outbox > snap.outbox,
@@ -137,8 +147,8 @@ const STEPS = [
     title: () => T('Lea la letra pequeña', 'Read the fine print'),
     text: () =>
       T(
-        'Desconfíe también de los bancos. Esta oferta luce divina: tasa baja, cuota baja, desembolso ágil. Pero las condiciones generales dicen que <b>la tasa es promocional</b> y que después se dispara. Otras ofertas esconden cuotas globo, cobros de todo el saldo si la caja cierra en rojo o desembolsos que nunca llegan. Y algunas son buenas de verdad: por eso hay que leerlas, no rechazarlas todas.',
-        "Be suspicious of banks, too. This offer looks wonderful: low rate, low payment, quick disbursement. But the general terms say <b>the rate is promotional</b> and shoots up afterwards. Other offers hide balloon payments, calling in the whole balance if the treasury closes in the red, or disbursements that never arrive. And some are genuinely good: that's why you read them instead of rejecting them all.",
+        'Luce divina, pero la letra pequeña dice que <b>la tasa es promocional</b> y después se dispara. Otras esconden peores trampas; algunas son buenas de verdad. Léalas antes de firmar.',
+        'It looks wonderful, but the fine print says <b>the rate is promotional</b> and shoots up later. Others hide worse traps; some are genuinely good. Read them before you sign.',
       ),
     hint: () => T('Firme o rechace la oferta', 'Sign or reject the offer'),
     wait: (s, snap) => s.outbox > snap.outbox,
@@ -157,8 +167,8 @@ const STEPS = [
     title: () => T('Dinero fácil', 'Easy money'),
     text: () =>
       T(
-        'Un contratista le ofrece efectivo por debajo de la mesa. Si lo acepta, entra dinero hoy, pero baja su <b>integridad</b> (aquí, en la libreta) y queda una prueba en un expediente que <b>nunca se borra</b>. Con un Despacho corrupto los créditos salen más caros, los contratistas mienten más y las obras rinden menos. Y tarde o temprano llegan la Contraloría (multas), la Procuraduría (destitución) o la Fiscalía (cárcel), a veces cuando ya terminó su periodo. Si lo rechaza, lo denunciamos, y un Despacho intachable consigue mejores tasas.',
-        'A contractor offers you cash under the table. If you take it, money comes in today, but your <b>integrity</b> drops (here, in the ledger) and evidence goes into a case file that is <b>never erased</b>. With a corrupt Office, loans get pricier, contractors lie more and public works perform worse. And sooner or later the Comptroller (fines), the Inspector General (removal from office) or the prosecutors (prison) show up, sometimes after your term is over. If you reject it, we report it, and a spotless Office gets better rates.',
+        'Efectivo por debajo de la mesa: dinero hoy, pero baja su <b>integridad</b> (aquí) y la prueba <b>nunca se borra</b>. Créditos más caros, obras peores y, tarde o temprano, multa, destitución o cárcel.',
+        'Cash under the table: money today, but your <b>integrity</b> drops (here) and the evidence is <b>never erased</b>. Pricier loans, worse public works and, sooner or later, a fine, removal or prison.',
       ),
     skip: (s) => !isBribe(s),
   },
@@ -167,8 +177,8 @@ const STEPS = [
     title: () => T('El teléfono de Hacienda', 'The Treasury phone'),
     text: () =>
       T(
-        '¿Le falta dinero? Levante el teléfono: seis bancos le cotizan y usted compara tasa, cuota, plazo y costo total. Sus condiciones cambian en cada gestión y durante la partida, así que compare cada vez. Cuide el semáforo de endeudamiento: en rojo solo le prestan los agiotistas.',
-        'Short on money? Pick up the phone: six banks will quote you and you compare rate, payment, term and total cost. Their terms change every term and during the game, so compare every time. Watch the debt traffic light: on red, only loan sharks will lend to you.',
+        '¿Le falta dinero? Levante el teléfono y compare seis bancos. Cuide el semáforo: en rojo solo prestan los agiotistas.',
+        'Short on money? Pick up the phone and compare six banks. Watch the traffic light: on red, only loan sharks lend.',
       ),
   },
   {
@@ -176,8 +186,8 @@ const STEPS = [
     title: () => T('Opciones', 'Options'),
     text: () =>
       T(
-        'Idioma, música, efectos, tamaño de letra y animaciones. Desde ahí también puede repetir este recorrido cuando quiera.',
-        'Language, music, effects, text size and animations. You can also replay this tour from there whenever you want.',
+        'Idioma, música, letra y animaciones. Aquí también puede repetir este recorrido.',
+        'Language, music, text size and animations. You can replay this tour here too.',
       ),
   },
   {
@@ -185,8 +195,8 @@ const STEPS = [
     title: () => T('El cierre del mes', 'Closing the month'),
     text: (s) =>
       T(
-        `Cuando la bandeja quede vacía, firme el cierre del mes y al otro día El Heraldo le contará cómo le fue. Eso es todo, ${honor(s)}. Al cerrar esta nota termina el tutorial y empieza su gestión de verdad.`,
-        `When the inbox is empty, sign the month-end close and the next day the Herald will tell you how it went. That's all, ${honor(s)}. When you close this note the tutorial ends and your term begins for real.`,
+        `Con la bandeja vacía, firme el cierre del mes y lea El Heraldo. Eso es todo, ${honor(s)}: al cerrar esta nota empieza su gestión de verdad.`,
+        `When the inbox is empty, sign the month-end close and read the Herald. That's all, ${honor(s)}: when you close this note, your real term begins.`,
       ),
     last: true,
   },

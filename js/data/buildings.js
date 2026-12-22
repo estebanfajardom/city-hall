@@ -13,6 +13,11 @@
 // output: el valor que multiplican las reglas `mult`
 // rules: condiciones del sitio. `if` acepta terrain:[...], riverside, coastal,
 //   waterside, mineral, nearMineral, nearCenter (true/false).
+//   v0.6: `terrain` usa el terreno "como cuenta" (la playa como llanura, la selva como bosque: ver
+//   TERRAIN.like); `real:[...]` el terreno de verdad; también biome:[...], oil, forestless,
+//   nearJungle, nearMangrove.
+// geo: true = obra nueva de la v0.6, solo en partidas con tipo de municipio; needs(map): solo se
+//   propone si el plano tiene el recurso (bosque, roca, mar, crudo...).
 //   fail:true hace que la obra fracase si se construye ahí.
 // Los textos (name, desc, hint, note) son { es, en }: léalos con tr() de i18n.js.
 import { TERRAIN } from './terrain.js';
@@ -124,6 +129,7 @@ export const BUILDINGS = {
       { if: { terrain: ['colina', 'montana'] }, mult: 1.6, tone: 'good', note: { es: 'Vientos de altura constantes.', en: 'Steady high-altitude winds.' } },
       { if: { coastal: true }, mult: 1.4, tone: 'good', note: { es: 'Brisa marina permanente.', en: 'Constant sea breeze.' } },
       { if: { terrain: ['bosque'] }, mult: 0.5, tone: 'bad', note: { es: 'Los árboles frenan el viento.', en: 'Trees slow the wind.' } },
+      { if: { real: ['desierto'] }, mult: 1.3, tone: 'good', note: { es: 'Viento seco y constante del desierto.', en: 'Dry, steady desert wind.' } },
     ],
   },
 
@@ -148,6 +154,7 @@ export const BUILDINGS = {
     name: { es: 'Puerto comercial', en: 'Commercial port' },
     icon: '⚓',
     tags: ['industry'],
+    needs: (map) => map.tiles.some((t) => t.terrain === 'mar'),
     cost: 160000,
     output: 'money',
     desc: { es: 'Muelle de carga. Comercio, empleo y algo de contaminación.', en: 'Cargo dock. Trade, jobs and some pollution.' },
@@ -221,6 +228,7 @@ export const BUILDINGS = {
     allowed: ALL_LAND,
     monthly: { money: 7000, approval: 1 },
     rules: [
+      { if: { real: ['playa'] }, mult: 1.5, tone: 'good', note: { es: 'Frente a la playa: los turistas pagan más.', en: 'Beachfront: tourists pay more.' } },
       { if: { coastal: true }, mult: 1.6, tone: 'good', note: { es: 'Vista al mar.', en: 'Sea view.' } },
       { if: { terrain: ['montana', 'bosque'] }, mult: 1.3, tone: 'good', note: { es: 'Turismo de naturaleza.', en: 'Nature tourism.' } },
     ],
@@ -240,6 +248,7 @@ export const BUILDINGS = {
       { if: { terrain: ['fertil'] }, mult: 2, tone: 'good', note: { es: 'Vega fértil: cosechas abundantes.', en: 'Fertile bottomland: bountiful harvests.' } },
       { if: { riverside: true }, mult: 1.2, tone: 'good', note: { es: 'Riego fácil desde el río.', en: 'Easy irrigation from the river.' } },
       { if: { terrain: ['colina'] }, mult: 0.5, tone: 'bad', note: { es: 'Pendientes y suelo pobre.', en: 'Slopes and poor soil.' } },
+      { if: { real: ['desierto'], riverside: false }, mult: 0.3, tone: 'bad', note: { es: 'Desierto: no hay agua para regar.', en: 'Desert: there is no water to irrigate.' } },
     ],
   },
 
@@ -292,11 +301,134 @@ export const BUILDINGS = {
       { if: { terrain: ['pantano'] }, add: { pollution: -2 }, tone: 'good', note: { es: 'Restaura el humedal.', en: 'Restores the wetland.' } },
     ],
   },
+  // ---------------------------------------------------------------------------
+  // v0.6 "Tierra": obras que aprovechan los recursos del tipo de municipio
+  // ---------------------------------------------------------------------------
+  aserradero: {
+    name: { es: 'Aserradero', en: 'Sawmill' },
+    icon: '🪵',
+    tags: ['industry'],
+    geo: true,
+    needs: (map) => map.tiles.some((t) => t.terrain === 'bosque' || t.terrain === 'selva'),
+    cost: 60000,
+    output: 'money',
+    desc: { es: 'Corta y vende la madera del bosque vecino. Cada mes tala un poco.', en: 'Cuts and sells timber from the nearby forest. Every month it clears a little.' },
+    hint: { es: 'Necesita bosque alrededor, y el bosque se acaba. La selva rinde más.', en: 'It needs forest around it, and the forest runs out. Rainforest yields more.' },
+    allowed: ['llanura', 'colina', 'bosque', 'fertil', 'pantano'],
+    monthly: { money: 7500, pollution: 3, approval: -1 },
+    onBuild: { pop: 200 },
+    rules: [
+      { if: { forestless: true }, fail: true, tone: 'bad', note: { es: 'No hay bosque alrededor: no hay qué aserrar.', en: 'There is no forest around: nothing to saw.' } },
+      { if: { nearJungle: true }, mult: 1.3, tone: 'good', note: { es: 'Maderas finas de la selva.', en: 'Fine rainforest timber.' } },
+      { if: { nearCenter: true }, add: { approval: -1 }, tone: 'bad', note: { es: 'Ruido de sierras junto al pueblo.', en: 'Saw noise next to town.' } },
+    ],
+  },
+
+  cantera: {
+    name: { es: 'Cantera', en: 'Quarry' },
+    icon: '🪨',
+    tags: ['industry'],
+    geo: true,
+    needs: (map) => map.tiles.some((t) => t.terrain === 'colina' || t.terrain === 'montana'),
+    cost: 50000,
+    output: 'money',
+    desc: { es: 'Piedra y gravilla propias: las obras a menos de 3 sectores salen 15% más baratas.', en: 'Our own stone and gravel: works within 3 sectors cost 15% less.' },
+    hint: { es: 'En colina o montaña. Lejos del pueblo, que las voladuras asustan.', en: 'On hills or mountains. Away from town: the blasting scares people.' },
+    allowed: ['colina', 'montana'],
+    monthly: { money: 3000, pollution: 3, approval: -1 },
+    rules: [
+      { if: { nearCenter: true }, add: { approval: -2 }, tone: 'bad', note: { es: 'Polvo y voladuras junto al pueblo.', en: 'Dust and blasting next to town.' } },
+      { if: { riverside: true }, add: { pollution: 2 }, tone: 'bad', note: { es: 'El polvo termina en el río.', en: 'The dust ends up in the river.' } },
+    ],
+  },
+
+  pesca: {
+    name: { es: 'Muelle pesquero', en: 'Fishing pier' },
+    icon: '🐟',
+    tags: ['industry'],
+    geo: true,
+    needs: (map) => map.tiles.some((t) => t.terrain === 'mar'),
+    cost: 55000,
+    output: 'money',
+    desc: { es: 'Lanchas, cuarto frío y mercado de pescado. Empleo para la costa.', en: 'Boats, a cold room and a fish market. Jobs for the coast.' },
+    hint: { es: 'Junto al mar. El manglar es el criadero de los peces.', en: 'By the sea. The mangrove is where the fish breed.' },
+    allowed: ['llanura', 'pantano', 'fertil', 'bosque', 'colina'],
+    monthly: { money: 5500, approval: 1 },
+    onBuild: { pop: 300 },
+    rules: [
+      { if: { coastal: false }, fail: true, tone: 'bad', note: { es: 'El sector no da al mar.', en: 'The sector does not face the sea.' } },
+      { if: { nearMangrove: true }, mult: 1.3, tone: 'good', note: { es: 'El manglar vecino llena las redes.', en: 'The nearby mangrove fills the nets.' } },
+    ],
+  },
+
+  pozo: {
+    name: { es: 'Pozo petrolero', en: 'Oil well' },
+    icon: '🛢️',
+    tags: ['industry'],
+    geo: true,
+    needs: (map) => map.tiles.some((t) => t.oil),
+    cost: 120000,
+    output: 'money',
+    desc: { es: 'Regalías del petróleo: mucho dinero mientras dure. Contamina y se seca.', en: 'Oil royalties: lots of money while it lasts. It pollutes and runs dry.' },
+    hint: { es: 'Solo hay crudo donde el plano muestra la gota negra.', en: 'There is only crude where the map shows the black drop.' },
+    allowed: ['llanura', 'pantano', 'fertil', 'bosque', 'colina'],
+    monthly: { money: 22000, pollution: 6, approval: -1 },
+    rules: [
+      { if: { oil: false }, mult: 0.05, tone: 'bad', note: { es: 'No hay crudo: el pozo sale seco.', en: 'No crude: the well comes up dry.' } },
+      { if: { riverside: true }, add: { pollution: 5 }, tone: 'bad', note: { es: 'Los derrames van a dar al río.', en: 'Spills end up in the river.' } },
+      { if: { terrain: ['pantano'] }, add: { pollution: 3 }, tone: 'bad', note: { es: 'Crudo en el humedal.', en: 'Crude in the wetland.' } },
+    ],
+  },
+
+  salinas: {
+    name: { es: 'Salinas', en: 'Salt flats' },
+    icon: '🧂',
+    tags: ['industry'],
+    geo: true,
+    needs: (map) => map.tiles.some((t) => t.terrain === 'mar') && ['arido', 'caribe'].includes(map.biome),
+    cost: 40000,
+    output: 'money',
+    desc: { es: 'Piscinas de agua de mar que el sol convierte en sal.', en: 'Seawater pools that the sun turns into salt.' },
+    hint: { es: 'Junto al mar y con mucho sol: playa o desierto.', en: 'By the sea and with plenty of sun: beach or desert.' },
+    allowed: ['llanura', 'pantano'],
+    monthly: { money: 4500 },
+    rules: [
+      { if: { coastal: false }, fail: true, tone: 'bad', note: { es: 'Sin agua de mar no hay sal.', en: 'No seawater, no salt.' } },
+      { if: { real: ['desierto', 'playa'] }, mult: 1.4, tone: 'good', note: { es: 'Sol y viento secan rápido las piscinas.', en: 'Sun and wind dry the pools fast.' } },
+      { if: { real: ['manglar'] }, add: { approval: -2, pollution: 2 }, tone: 'bad', note: { es: 'Hay que talar el manglar.', en: 'The mangrove has to be cut down.' } },
+    ],
+  },
+
+  solar: {
+    name: { es: 'Parque solar', en: 'Solar farm' },
+    icon: '☀️',
+    tags: ['energy'],
+    geo: true,
+    cost: 95000,
+    output: 'energy',
+    desc: { es: 'Paneles solares. Energía limpia mientras haya sol.', en: 'Solar panels. Clean energy while the sun shines.' },
+    hint: { es: 'En el desierto rinde el doble. Los árboles y las nubes le quitan.', en: 'In the desert it yields double. Trees and clouds take it away.' },
+    allowed: ['llanura', 'colina', 'fertil', 'bosque', 'pantano', 'montana'],
+    monthly: { money: -800, energy: 18 },
+    rules: [
+      { if: { real: ['desierto'] }, mult: 1.8, tone: 'good', note: { es: 'Sol todo el año.', en: 'Sun all year round.' } },
+      { if: { terrain: ['bosque'] }, mult: 0.4, tone: 'bad', note: { es: 'La sombra de los árboles tapa los paneles.', en: 'Tree shade covers the panels.' } },
+      { if: { biome: ['pacifico'] }, mult: 0.7, tone: 'bad', note: { es: 'Cielo nublado casi todo el año.', en: 'Cloudy skies most of the year.' } },
+      { if: { terrain: ['fertil'] }, add: { approval: -1 }, tone: 'bad', note: { es: 'Paneles sobre tierra de cultivo.', en: 'Panels over farmland.' } },
+    ],
+  },
 };
 
 function matches(cond = {}, ctx) {
-  return Object.entries(cond).every(([k, v]) => (k === 'terrain' ? v.includes(ctx.terrain) : ctx[k] === v));
+  return Object.entries(cond).every(([k, v]) => (Array.isArray(v) ? v.includes(ctx[k]) : ctx[k] === v));
 }
+
+// Ecosistemas protegidos (v0.6): construir ahí cuesta aprobación (el parque no)
+export const PROTECTED = {
+  paramo: { approval: -2, pollution: 1, note: { es: 'Páramo: ahí nace el agua del municipio. Construir encima indigna a todos.', en: "Páramo: it's where the town's water comes from. Building on it outrages everyone." } },
+  manglar: { approval: -1, note: { es: 'Manglar: talarlo deja la costa sin defensa.', en: 'Mangrove: clearing it leaves the coast defenseless.' } },
+  selva: { approval: -1, note: { es: 'Selva: los ambientalistas protestan por la tala.', en: 'Rainforest: environmentalists protest the clearing.' } },
+};
 
 /**
  * Evalúa qué pasaría si se construye `typeId` en el sector (x, y).
@@ -329,7 +461,9 @@ export function evaluateSite(typeId, map, x, y) {
   }
   if (tile.center) return fail({ es: 'El sector es el casco urbano histórico.', en: 'The sector is the historic town center.' });
   if (tile.building) return fail({ es: 'El sector ya está ocupado.', en: 'The sector is already taken.' });
-  if (def.allowed && !def.allowed.includes(tile.terrain)) {
+  // v0.6: los terrenos nuevos cuentan como uno de siempre para las obras (TERRAIN.like)
+  const base = terrain.like || tile.terrain;
+  if (def.allowed && !def.allowed.includes(tile.terrain) && !def.allowed.includes(base)) {
     return fail(
       bi((l) =>
         pick(
@@ -341,7 +475,7 @@ export function evaluateSite(typeId, map, x, y) {
     );
   }
 
-  const ctx = siteContext(map, tile);
+  const ctx = { ...siteContext(map, tile), terrain: base };
   for (const rule of def.rules || []) {
     if (!matches(rule.if, ctx)) continue;
     if (rule.fail) res.ok = false;
@@ -352,7 +486,15 @@ export function evaluateSite(typeId, map, x, y) {
     if (rule.note) res.notes.push(rule.note);
   }
 
-  if (tile.terrain === 'pantano' && !def.floodProof) {
+  const eco = PROTECTED[tile.terrain];
+  if (eco && typeId !== 'parque') {
+    if (eco.approval) res.monthly.approval = (res.monthly.approval || 0) + eco.approval;
+    if (eco.pollution) res.monthly.pollution = (res.monthly.pollution || 0) + eco.pollution;
+    res.bad += 1;
+    res.notes.push(eco.note);
+  }
+
+  if ((tile.terrain === 'pantano' || tile.terrain === 'manglar') && !def.floodProof) {
     res.floodRisk = true;
     res.bad += 1;
     res.notes.push({ es: 'Terreno inundable: habrá crecientes.', en: 'Floodable ground: there will be floods.' });

@@ -5,12 +5,16 @@ import { Rng } from './rng.js';
 import { generateMap, tileAt, sectorName, isBuildable } from './map.js';
 import { BUILDINGS, evaluateSite } from './data/buildings.js';
 import { NEIGHBOR_TYPES } from './data/cities.js';
+import { BIOMES, pickBiome } from './data/biomes.js';
 import { POLICIES } from './data/policies.js';
 import { DIFFICULTIES } from './data/difficulty.js';
 import { person, companyName, NEIGHBOR_NAMES, MOTTOS } from './data/names.js';
 import { makeCrestSpec, flagColors } from './crest.js';
 import { simulateMonth, applyEffects, clamp } from './economy.js';
-import { generateMonthDocs, scheduleTradeReply, scheduleContractorReply, tutorialOffer, tutorialBribe } from './documents.js';
+import { generateMonthDocs, scheduleTradeReply, scheduleContractorReply, tutorialOffer, tutorialBribe, disasterDocs } from './documents.js';
+import { planRisk, startEmergency, resolveEmergency, rebuild, DISASTERS } from './risk.js';
+import { planOffer, signPlan, startPress, resolvePress, cutRibbon, queuePress } from './plan.js';
+import { setupPapers, settleInvoice, needsCouncil, openSession, makeDeal, councilVote } from './papers.js';
 import { takeBribe, refuseBribe, canTakeBribe, qualityFactor, scaleMonthly } from './corruption.js';
 import { generateBanks, quote, bankTerms, restrictions } from './banking.js';
 import { signOffer, signRescue, rejectRescue } from './offers.js';
@@ -41,26 +45,32 @@ function mapFeatures(map) {
   return {
     coastal: has((t) => t.terrain === 'mar'),
     river: has((t) => t.terrain === 'rio'),
-    mountains: has((t) => t.terrain === 'montana'),
+    mountains: has((t) => t.terrain === 'montana' || t.terrain === 'paramo' || t.terrain === 'volcan'),
     mineral: has((t) => t.mineral),
     fertile: has((t) => t.terrain === 'fertil'),
-    forest: has((t) => t.terrain === 'bosque'),
+    forest: has((t) => t.terrain === 'bosque' || t.terrain === 'selva'),
   };
 }
 
 /**
  * options: { cityName, difficulty: 'facil'|'normal'|'dificil'|'pesadilla', months: 12|24|36|48,
- *            honorific: 'alcalde'|'alcaldesa', seed }
+ *            honorific: 'alcalde'|'alcaldesa', seed, classic, biome }
+ * classic: true = el plano de siempre, sin tipo de municipio (tutorial). Si no, se sortea uno
+ * (data/biomes.js) con su propio Rng, para no mover el resto del sorteo. biome: forzar uno (tests).
  */
 export function newGame(options = {}) {
   const { cityName = 'San Aurelio', difficulty = 'normal', months = 24, honorific = 'alcalde', seed = randomSeed() } = options;
   const rng = new Rng(seed);
   const rules = { key: difficulty, ...DIFFICULTIES[difficulty] };
-  const map = generateMap(rng);
+  const biome = options.classic ? null : options.biome || pickBiome(new Rng((seed ^ 0xb10e) >>> 0));
+  const map = generateMap(rng, biome);
   const crest = makeCrestSpec(rng, mapFeatures(map), rng.pick(MOTTOS));
 
+  // Vecinos: los tres de siempre, o (v0.6) los que tocan según la geografía
+  const neighborIds = biome ? BIOMES[biome].neighbors(map) : Object.keys(NEIGHBOR_TYPES).slice(0, 3);
   const neighbors = {};
-  for (const [id, t] of Object.entries(NEIGHBOR_TYPES)) {
+  for (const id of neighborIds) {
+    const t = NEIGHBOR_TYPES[id];
     const mayor = person(rng);
     neighbors[id] = { id, archetype: id, name: rng.pick(NEIGHBOR_NAMES[id]), mayor, crest: makeCrestSpec(rng, t.features, rng.pick(MOTTOS)) };
   }
@@ -112,7 +122,7 @@ export function newGame(options = {}) {
     pending: [],
     contracts: [],
     modifiers: [],
-    relations: Object.fromEntries(Object.keys(NEIGHBOR_TYPES).map((k) => [k, 50])),
+    relations: Object.fromEntries(neighborIds.map((k) => [k, 50])),
     inbox: [],
     desk: null,
     outbox: 0,
@@ -130,7 +140,15 @@ export function newGame(options = {}) {
     investigation: null, // { entity, monthsLeft, opened }
     cleanMonths: 0,
     refusedBribes: 0,
+    // Gestión del riesgo (v0.7): si habrá desastre y cuándo (null en el tutorial), prevención tomada
+    risk: planRisk(map, seed, months),
+    prep: {},
+    emergency: null,
   };
+  // Plan de Desarrollo (v0.8): 6 promesas para escoger 3 en el mes 1 (con su propio Rng)
+  if (biome) state.plan = planOffer(state, seed);
+  // Papeles (v0.9): Gobernación y Concejo, también con su propio Rng
+  if (biome) state.papers = setupPapers(state, seed);
   state.rngState = rng.s;
   startMonth(state);
   return state;
@@ -145,7 +163,7 @@ export function newGame(options = {}) {
 export const TUTORIAL = { seed: 1, cityName: 'Villa del Ensayo', difficulty: 'normal' };
 
 export function tutorialGame({ honorific = 'alcalde', months = 24 } = {}) {
-  const s = newGame({ ...TUTORIAL, honorific, months });
+  const s = newGame({ ...TUTORIAL, honorific, months, classic: true });
   const tileOf = (d) => s.map.tiles.find((t) => t.x === d.x && t.y === d.y);
   const lies = (d) => d.kind === 'proposal' && d.claimedTerrain !== tileOf(d).terrain;
   const rank = (d) => (d.kind === 'letter' ? 0 : lies(d) ? 1 : d.kind === 'trade' ? 2 : d.kind === 'proposal' ? 3 : 4);
@@ -166,9 +184,50 @@ export function startMonth(state) {
   state.phase = 'desk';
   state.outbox = 0;
   state.inbox = withRng(state, (r) => generateMonthDocs(state, r));
+  // v0.7: el mes del desastre empieza con la emergencia (la interfaz abre el despacho de cuadrillas)
+  if (state.risk?.kind && !state.risk.done && state.risk.month === state.month) withRng(state, (r) => startEmergency(state, r));
+  // v0.8: después de un escándalo o un desastre, la prensa pregunta (la interfaz abre la rueda de prensa)
+  if (state.pressNext) withRng(state, (r) => startPress(state, r));
+}
+
+/** Rueda de prensa (v0.8). answers[i]: índice de la respuesta a la pregunta i, o null (se acabó el tiempo). */
+export function answerPress(state, answers = []) {
+  return resolvePress(state, answers);
+}
+
+/**
+ * Despachar las cuadrillas (picks: claves "x,y"). Aplica los daños, deja la noticia para el periódico
+ * y pone arriba de la bandeja la ayuda de la Nación, la reconstrucción y el sobre del oportunista.
+ */
+export function dispatchEmergency(state, picks = []) {
+  if (!state.emergency) return null;
+  return withRng(state, (r) => {
+    const rep = resolveEmergency(state, picks, r);
+    const name = DISASTERS[rep.kind].name;
+    const city = state.cityName;
+    const good = rep.savedW / Math.max(1, rep.totalW) >= 0.55;
+    (state.newsQueue ||= []).push({
+      tone: good ? 'neutral' : 'bad',
+      headline: {
+        es: good ? `${name.es} en ${city}: la respuesta salvó vidas` : `${name.es} en ${city}`,
+        en: good ? `${name.en} in ${city}: a quick response saved lives` : `${name.en} hits ${city}`,
+      },
+      text: {
+        es: `Las cuadrillas atendieron ${rep.saved} de ${rep.total} sectores afectados.${rep.victims ? ` ${rep.victims} personas perdieron su casa.` : ''}${rep.damaged.length ? ` ${rep.damaged.length} obra(s) dañada(s).` : ''}`,
+        en: `Crews reached ${rep.saved} of ${rep.total} affected sectors.${rep.victims ? ` ${rep.victims} people lost their homes.` : ''}${rep.damaged.length ? ` ${rep.damaged.length} project(s) damaged.` : ''}`,
+      },
+      weight: 6,
+    });
+    state.inbox.unshift(...disasterDocs(state, r, rep));
+    queuePress(state, 'disaster', { name: DISASTERS[rep.kind].name, good });
+    return rep;
+  });
 }
 
 export function takeNext(state) {
+  // Si nadie despachó las cuadrillas (tests, bots), la emergencia pasa sin atender
+  if (state.emergency) dispatchEmergency(state, []);
+  if (state.press) resolvePress(state, [], { skipped: true }); // ni la rueda de prensa
   if (state.desk || !state.inbox.length) return null;
   state.desk = state.inbox.shift();
   return state.desk;
@@ -201,6 +260,15 @@ export function canApprove(state, doc) {
   if (doc.kind === 'policy') {
     const cost = -(POLICIES[doc.policy].approve.money || 0);
     if (cost > 0 && state.money < cost) return { ok: false, msg: T('La Tesorería no tiene fondos para esto.', "The Treasury can't afford this.") };
+  }
+  if (doc.kind === 'invoice' && doc.amount > state.money) {
+    return { ok: false, msg: T('La Tesorería no tiene fondos para pagar esta cuenta.', "The Treasury can't pay this invoice.") };
+  }
+  if (doc.kind === 'plan' && (doc.sel || []).length !== 3) {
+    return { ok: false, msg: T('Marque tres promesas antes de firmar.', 'Tick three promises before signing.') };
+  }
+  if ((doc.kind === 'alert' || doc.kind === 'rebuild' || doc.kind === 'ribbon') && doc.cost > state.money) {
+    return { ok: false, msg: T('La Tesorería no tiene fondos para esto. Puede solicitar un crédito al banco.', "The Treasury can't afford this. How about calling the bank?") };
   }
   return { ok: true };
 }
@@ -266,6 +334,7 @@ const HANDLERS = {
     const city = state.neighbors[doc.city];
     if (action === 'approve') {
       createContract(state, { city: doc.city, kind: doc.tradeKind, amount: doc.amount, price: doc.price, months: doc.months });
+      if (state.plan?.picks) state.plan.trades = (state.plan.trades || 0) + 1;
       state.relations[doc.city] = clamp(state.relations[doc.city] + 3, 0, 100);
       return { text: T(`Convenio firmado con ${city.name}.`, `Agreement signed with ${city.name}.`), tone: 'good' };
     }
@@ -280,6 +349,7 @@ const HANDLERS = {
   policy(state, doc, action) {
     const p = POLICIES[doc.policy];
     applyEffects(state, action === 'approve' ? p.approve : p.reject);
+    if (action === 'approve' && p.petition && state.plan?.picks) state.plan.petitions = (state.plan.petitions || 0) + 1;
     return null;
   },
 
@@ -298,8 +368,69 @@ const HANDLERS = {
     return action === 'approve' ? takeBribe(state, doc, deps) : refuseBribe(state, doc, rng, deps);
   },
 
+  // v0.7: alerta de desastre. Aprobar = activar el plan de contingencia (+1 cuadrilla y menos daños)
+  alert(state, doc, action) {
+    if (action !== 'approve' || !doc.cost) return null;
+    state.money -= doc.cost;
+    if (!doc.falseAlarm && state.risk) state.risk.ready = true;
+    if (doc.falseAlarm) state.approval = clamp(state.approval + 1, 0, 100);
+    return { text: T('Plan de contingencia activado: albergues, rutas de evacuación y cuadrillas listas.', 'Contingency plan activated: shelters, evacuation routes and crews on standby.'), tone: 'good' };
+  },
+
+  rebuild(state, doc, action) {
+    if (action !== 'approve') return null;
+    state.money -= doc.cost;
+    rebuild(state);
+    state.approval = clamp(state.approval + 2, 0, 100);
+    return { text: T('Reconstrucción contratada: las obras vuelven a funcionar.', 'Reconstruction under contract: the projects are back in service.'), tone: 'good' };
+  },
+
+  // Ayuda de la Nación: dinero con auditoría. Si hay sobres sin descubrir, la Contraloría los encuentra.
+  aid(state, doc, action) {
+    if (action !== 'approve') {
+      state.approval = clamp(state.approval - 1, 0, 100);
+      return null;
+    }
+    state.money += doc.amount;
+    const hidden = (state.dossier || []).filter((e) => !e.found && !e.closed);
+    if (hidden.length && !state.investigation) {
+      hidden[0].found = true;
+      state.investigation = { entity: 'contraloria', monthsLeft: (state.maxMonths || 24) <= 12 ? 2 : 3, opened: state.month };
+      return { text: T('Llegó la ayuda… y con ella la Contraloría, que encontró algo en las cuentas.', 'The aid arrived… and with it the Comptroller, who found something in the books.'), tone: 'bad' };
+    }
+    return { text: T(`Ayuda recibida: ${money(doc.amount)}. La Contraloría revisará cada peso.`, `Aid received: ${money(doc.amount)}. The Comptroller will check every peso.`), tone: 'good' };
+  },
+
+  // v0.8: Plan de Desarrollo. Se firma siempre (no hay sello de rechazo); sin elección, las 3 primeras
+  plan(state, doc, action, payload) {
+    signPlan(state, payload.picks || doc.sel);
+    return { text: T('Plan de Desarrollo firmado. Las promesas cuentan en las elecciones.', 'Development Plan signed. The promises count at the election.'), tone: 'good' };
+  },
+
+  // v0.8: invitación a inaugurar. payload.cut: qué tan bien cortó la cinta (0..1)
+  ribbon(state, doc, action, payload) {
+    if (action !== 'approve') return null;
+    const r = cutRibbon(state, doc, payload.cut ?? 0.5);
+    return {
+      text:
+        r.quality === 'perfect'
+          ? T('¡Corte perfecto! Sale en la foto del periódico.', 'A perfect cut! It makes the newspaper photo.')
+          : r.quality === 'botched'
+            ? T('La cinta se resistió… pero la obra quedó inaugurada.', 'The ribbon held out… but the project is open.')
+            : T('Obra inaugurada.', 'Project opened.'),
+      tone: 'good',
+    };
+  },
+
+  // v0.9: cuenta de cobro (puede ser falsa: ver papers.js)
+  invoice(state, doc, action) {
+    const r = settleInvoice(state, doc, action === 'approve');
+    return r && { text: tr(r.text), tone: r.tone };
+  },
+
   letter(state, doc) {
     if (doc.contract) createContract(state, doc.contract);
+    if (doc.contract && state.plan?.picks) state.plan.trades = (state.plan.trades || 0) + 1;
     if (doc.effects) applyEffects(state, doc.effects);
     return doc.contract ? { text: T('Convenio registrado en el archivo.', 'Agreement filed in the archive.'), tone: 'good' } : null;
   },
@@ -309,11 +440,26 @@ const HANDLERS = {
 export function decide(state, action, payload = {}) {
   const doc = state.desk;
   if (!doc) return null;
+  // v0.9: lo grande pasa por el Concejo. Si no hubo sesión (bots, tests), se vota sin tratos.
+  let council = null;
+  if (action === 'approve' && needsCouncil(state, doc)) {
+    const v = withRng(state, (r) => councilVote(state, doc, r));
+    if (!v.passed) {
+      action = 'reject';
+      council = { text: T(`El Concejo hundió el proyecto: ${v.yes} votos a favor y ${v.no} en contra.`, `The Council voted the project down: ${v.yes} in favor, ${v.no} against.`), tone: 'bad' };
+    }
+  }
   const msg = withRng(state, (rng) => HANDLERS[doc.kind](state, doc, action, payload, rng));
   state.desk = null;
   state.outbox += 1;
-  return msg || null;
+  return council || msg || null;
 }
+
+/** Concejo (v0.9): la sesión del documento en el escritorio, negociar un voto, votar. */
+export const councilFor = (state) => (state.desk && needsCouncil(state, state.desk) ? openSession(state, state.desk) : null);
+export const councilDeal = (state, i) => (state.desk ? makeDeal(state, state.desk, i) : false);
+export const councilCall = (state) => (state.desk ? withRng(state, (r) => councilVote(state, state.desk, r)) : null);
+export { needsCouncil };
 
 export function endMonth(state) {
   if (state.desk || state.inbox.length) throw new Error('Quedan documentos sin despachar / Documents still pending');

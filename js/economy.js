@@ -9,6 +9,8 @@ import { loanStep, monthlyRate } from './finance.js';
 import { money } from './format.js';
 import { tr, bi, pick } from './i18n.js';
 import { corruptionMonth, corruptionEnding, lateJustice, rumorPenalty } from './corruption.js';
+import { contractActive, onBuilt, resourceMonth, reforest } from './resources.js';
+import { planMonth, planMidterm, planResult, noteRibbon, queuePress } from './plan.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -84,6 +86,9 @@ export function computeBalance(state) {
         b.energyProd += c.amount;
         b.contractsMoney -= total;
         break;
+      default:
+        // v0.6: vender madera, mineral, crudo o sal (solo paga si la obra que surte funciona)
+        if (TRADE_KINDS[c.kind]?.weReceive && contractActive(state, c)) b.contractsMoney += total;
     }
   }
 
@@ -120,6 +125,8 @@ export function applyEffects(state, eff = {}) {
   if (eff.taxRate) state.taxRate = Math.round((state.taxRate + eff.taxRate) * 100) / 100;
   if (eff.expenses) state.expenses += eff.expenses;
   if (eff.oldLandfill) state.oldLandfill += eff.oldLandfill;
+  if (eff.reforest) reforest(state, eff.reforest);
+  if (eff.prep) state.prep = { ...(state.prep || {}), [eff.prep]: true }; // prevención (v0.7)
   if (eff.relation) {
     for (const [city, d] of Object.entries(eff.relation)) {
       state.relations[city] = clamp((state.relations[city] ?? 50) + d, 0, 100);
@@ -136,6 +143,8 @@ export function simulateMonth(state, rng) {
   const news = [];
   // headline/text: (l) => string en el idioma l; se guardan como { es, en }
   const push = (tone, headline, text, weight) => news.push({ tone, headline: headline && bi(headline), text: bi(text), weight });
+  // Noticias que dejó algo pasado durante el mes (v0.7: el desastre)
+  if (state.newsQueue?.length) news.push(...state.newsQueue.splice(0));
   const bname = (type, l) => tr(BUILDINGS[type].name, l);
 
   // 1. Obras que terminan este mes
@@ -146,6 +155,8 @@ export function simulateMonth(state, rng) {
     if (p.ok) {
       tile.building = p.type;
       state.buildings.push({ type: p.type, x: p.x, y: p.y, cost: p.cost, monthly: p.monthly, floodRisk: p.floodRisk, month: state.month });
+      onBuilt(state, state.buildings[state.buildings.length - 1], rng);
+      noteRibbon(state, state.buildings[state.buildings.length - 1]); // v0.8: invitación a inaugurar
       applyEffects(state, p.onBuild);
       const notes = (l) => p.notes.map((n) => tr(n, l)).join(' ');
       push(
@@ -161,6 +172,7 @@ export function simulateMonth(state, rng) {
       const refund = Math.round((p.cost * TUNING.failRefund) / 100) * 100;
       state.money += refund;
       state.approval = clamp(state.approval - 3, 0, 100);
+      queuePress(state, 'failed', { where });
       push(
         'bad',
         (l) => pick(l, `Escándalo en ${where}: obra abandonada`, `Scandal in ${where}: project abandoned`),
@@ -175,6 +187,9 @@ export function simulateMonth(state, rng) {
     }
   }
   state.pending = [];
+
+  // 1b. Recursos de la tierra (v0.6): tala, minas y pozos que se agotan
+  resourceMonth(state, rng, push);
 
   // 2. Balance del mes (incluye la cuota de los créditos activos)
   const bal = computeBalance(state);
@@ -246,6 +261,7 @@ export function simulateMonth(state, rng) {
     if (loan.scandal && !loan.scandalized && rng.chance(loan.scandal)) {
       loan.scandalized = true;
       state.approval = clamp(state.approval - 5, 0, 100);
+      queuePress(state, 'loan', { bank: loan.bankName });
       push(
         'bad',
         (l) => pick(l, 'La Alcaldía, endeudada con una financiera', 'City Hall in debt to a loan shark'),
@@ -412,7 +428,9 @@ export function simulateMonth(state, rng) {
   marketMoves(state, rng, push);
 
   // 10. Corrupción (v0.5): el medidor baja si no hubo sobres, investigaciones, multas
+  const hadInv = !!state.investigation;
   const { fine } = corruptionMonth(state, rng, { push, pick, money });
+  if (!hadInv && state.investigation) queuePress(state, 'investigation', { entity: state.investigation.entity });
   state.money -= fine;
 
   // 11. Restricciones del plan de salvamento
@@ -435,7 +453,12 @@ export function simulateMonth(state, rng) {
     }
   }
 
+  // v0.8: lo que piden las promesas de campaña (apagones, impuestos) y el balance de mitad de periodo
+  planMonth(state, bal);
+  planMidterm(state, push);
+
   if (state.pollution > 50) {
+    queuePress(state, 'pollution');
     push(
       'bad',
       (l) => pick(l, 'Alerta ambiental', 'Environmental alert'),
@@ -576,6 +599,9 @@ export function checkEnd(state, rng = null) {
     };
   }
   if (state.month > state.maxMonths) {
+    // v0.8: las promesas de campaña cuentan en las urnas
+    const bonus = planResult(state);
+    if (bonus) state.approval = clamp(state.approval + bonus, 0, 100);
     const a = Math.round(state.approval);
     const city = state.cityName;
     // Las pruebas que nadie encontró durante el periodo pueden aparecer después (v0.5)

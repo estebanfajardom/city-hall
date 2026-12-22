@@ -46,6 +46,10 @@ export const NEIGHBOR_NAMES = {
   puerto: ['Puerto Salitre', 'Bahía Ceniza', 'Puerto Albatros', 'Ensenada Gris', 'Puerto Carbonero', 'Bahía de los Pelícanos'],
   sierra: ['San Ventura de la Sierra', 'Peñas Altas', 'Villa de los Riscos', 'Alto del Cóndor', 'Santa Rita del Páramo', 'Cumbre Fría'],
   valle: ['Valleluz', 'Campo Dorado', 'Villa Trigal', 'Llano Manso', 'Vega Florida', 'San Isidro del Llano'],
+  // v0.6: vecinos según la geografía
+  llanero: ['Hato Grande', 'Villa Sabana', 'Puerto Garza', 'Llano Bravo', 'Morichal Alto', 'Esteros del Sol'],
+  minero: ['Veta Honda', 'Socavón', 'Cerro Plata', 'Mina Vieja', 'San Lorenzo de la Veta', 'Piedra Negra'],
+  costero: ['Playa Brava', 'Caleta Azul', 'Punta Corales', 'Bahía Serena', 'Arenas Blancas', 'Caleta del Sol'],
 };
 
 export const BANK_NAMES = {

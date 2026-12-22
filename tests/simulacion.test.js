@@ -4,6 +4,7 @@
 // También dibuja documentos, periódicos y finales en español y en inglés, y revisa que no
 // queden huecos (undefined, [object Object]) ni frases en español en la versión en inglés.
 // Ejecutar con: npm test
+import { BIOMES } from '../js/data/biomes.js';
 import { newGame, takeNext, decide, canApprove, endMonth, startMonth, relocate, takeLoan, prepayLoan } from '../js/game.js';
 import { quoteAll, debtIndicators, usuryRate } from '../js/banking.js';
 import { schedule } from '../js/finance.js';
@@ -63,7 +64,12 @@ for (const diff of Object.keys(DIFFICULTIES)) {
       const r = new Rng(9000 + g);
 
       const terrains = new Set(s.map.tiles.map((t) => t.terrain));
-      assert(terrains.has('mar') && terrains.has('rio'), `partida ${g}: mapa sin mar o sin río`);
+      // v0.6: hay municipios sin mar; ahí el río sale del plano por un borde (outflow)
+      const sea = terrains.has('mar');
+      assert(s.map.biome && BIOMES[s.map.biome], `partida ${g}: partida nueva sin tipo de municipio`);
+      assert(terrains.has('rio') && (sea || s.map.tiles.some((t) => t.outflow)), `partida ${g}: mapa sin río o sin desagüe`);
+      assert(sea === s.map.tiles.some((t) => t.terrain === 'mar') && (BIOMES[s.map.biome].sea !== 1 || sea) && (BIOMES[s.map.biome].sea !== 0 || !sea), `partida ${g}: el mar no cuadra con el tipo de municipio`);
+      assert(Object.keys(s.neighbors).length === 3 && Object.keys(s.relations).join() === Object.keys(s.neighbors).join(), `partida ${g}: vecinos mal armados`);
       assert(s.map.tiles.some((t) => t.center), `partida ${g}: sin casco urbano`);
       assert(s.map.tiles.some((t) => t.mineral), `partida ${g}: sin yacimientos`);
       // Ríos: sin bloques de 2×2 (el viejo "anillo"), máximo una confluencia por sector,
@@ -77,7 +83,7 @@ for (const diff of Object.keys(DIFFICULTIES)) {
         assert(!block, `partida ${g}: bloque de río en (${t.x},${t.y})`);
       }
       const seen = new Set();
-      const stack = s.map.tiles.filter((t) => t.terrain === 'rio' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(t.x + dx, t.y + dy)?.terrain === 'mar'));
+      const stack = s.map.tiles.filter((t) => t.terrain === 'rio' && (t.outflow || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(t.x + dx, t.y + dy)?.terrain === 'mar')));
       stack.forEach((t) => seen.add(t));
       while (stack.length) {
         const t = stack.pop();
@@ -119,6 +125,10 @@ for (const diff of Object.keys(DIFFICULTIES)) {
           docsSeen++;
           assert(d.container && d.style && (d.signer || d.kind === 'bribe'), `partida ${g}: documento sin presentación (${d.kind})`);
           if (lookAt) checkHTML(`partida ${g}: documento ${d.kind}`, () => containerHTML(d, s) + renderDoc(d, s, true));
+          // v0.5: todo documento que pide decidir trae su ficha (lo esencial en íconos)
+          if (lookAt && ['proposal', 'trade', 'policy', 'bribe', 'rescue'].includes(d.kind)) {
+            assert(renderDoc(d, s, false).includes('class="ficha"'), `partida ${g}: ${d.kind} sin ficha`);
+          }
           if (d.kind === 'proposal' && r.chance(0.15)) {
             const t = r.pick(s.map.tiles);
             relocate(s, t.x, t.y);
