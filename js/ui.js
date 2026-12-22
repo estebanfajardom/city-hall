@@ -979,6 +979,18 @@ function renderLedger() {
   const ap = Math.round(state.approval);
   const target = state.rules.electionTarget;
   const ind = debtIndicators(state);
+  // Tooltip de la basura: el vertedero viejo recibe X t cada mes y esa cifra baja sola hasta cerrar
+  const wasteTip = (s, bal) => {
+    const head = T(`Se generan ${bal.wasteGen} t de basura al mes y se pueden disponer ${bal.wasteCap} t.`, `The town makes ${bal.wasteGen} t of waste a month and can dispose of ${bal.wasteCap} t.`);
+    if (s.oldLandfill <= 0) return `${head} ${T('El vertedero viejo ya cerró.', 'The old dump has closed.')}`;
+    const d = s.rules.landfillDecay || 1;
+    const n = Math.ceil(s.oldLandfill / d);
+    const months = n === 1 ? T('1 mes', '1 month') : T(`${n} meses`, `${n} months`);
+    return `${head} ${T(
+      `De esa capacidad, ${s.oldLandfill} t son del vertedero viejo, que cada mes recibe ${d} t menos porque se está llenando: cierra en ${months}.`,
+      `Of that capacity, ${s.oldLandfill} t is the old dump, which takes ${d} t less each month as it fills up: it closes in ${months}.`,
+    )}`;
+  };
   const card = (label, value, sub = '', cls = '', extra = '') =>
     `<div class="stat ${cls}"><span class="label">${label}</span><span class="value">${value}</span><span class="sub">${sub}</span>${extra}</div>`;
   const pendingLoans = state.loans.filter((l) => l.status === 'pending').length;
@@ -1016,16 +1028,16 @@ function renderLedger() {
     ),
     card(
       T('Energía', 'Energy'),
-      `${b.energyProd} / ${b.energyDemand} MW`,
+      `${b.energyDemand} / ${b.energyProd} MW`,
       b.deficit ? T(`Déficit de ${b.deficit} MW`, `${b.deficit} MW short`) : T(`Sobran ${b.energyBalance} MW`, `${b.energyBalance} MW spare`),
       b.deficit ? 'bad' : '',
     ),
     card(
       T('Basura', 'Waste'),
       `${b.wasteGen} / ${b.wasteCap} t`,
-      b.wasteOverflow ? T(`Desborde: ${b.wasteOverflow} t`, `Overflow: ${b.wasteOverflow} t`) : T(`Vertedero viejo: ${state.oldLandfill} t`, `Old dump: ${state.oldLandfill} t`),
+      b.wasteOverflow ? T(`Desborde: ${b.wasteOverflow} t`, `Overflow: ${b.wasteOverflow} t`) : T(`Sobran ${b.wasteCap - b.wasteGen} t`, `${b.wasteCap - b.wasteGen} t spare`),
       b.wasteOverflow ? 'bad' : '',
-    ),
+    ).replace('<div class="stat', `<div title="${wasteTip(state, b)}" class="stat`),
     `<div class="ledger-btns">
       <button class="icon-btn map-btn" data-open="map" title="${T('Plano del municipio', 'Town map')}" aria-label="${T('Plano', 'Map')}">${glyph('map')}</button>
       <button class="icon-btn" data-open="bank" title="${T('Bancos', 'Banks')}" aria-label="${T('Bancos', 'Banks')}">${glyph('bank')}</button>

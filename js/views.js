@@ -284,7 +284,7 @@ function tradeDoc(doc, state, counterOpen) {
       : chip('⚡', T(`${k.weReceive ? 'vendemos' : 'compramos'} ${doc.amount} MW`, `we ${k.weReceive ? 'sell' : 'buy'} ${doc.amount} MW`), resTone);
     today = waste
       ? chip('🗑', T(`${bal.wasteGen} de ${bal.wasteCap} t/mes`, `${bal.wasteGen} of ${bal.wasteCap} t/month`), bal.wasteGen > bal.wasteCap ? 'bad' : '')
-      : chip('⚡', T(`${bal.energyProd} MW para ${bal.energyDemand}`, `${bal.energyProd} MW for ${bal.energyDemand}`), bal.energyProd < bal.energyDemand ? 'bad' : '');
+      : chip('⚡', T(`${bal.energyDemand} de ${bal.energyProd} MW`, `${bal.energyDemand} of ${bal.energyProd} MW`), bal.energyProd < bal.energyDemand ? 'bad' : '');
   }
   const rel = state.relations[doc.city];
   const unit = tr(k.unitShort);
