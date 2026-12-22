@@ -409,7 +409,7 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   Pedido del dueño: que una actualización nunca le borre la partida a nadie; no se puede seguir
   jugando la versión vieja (Vercel sirve solo la última), pero la partida vieja sí sigue.
   La entrada de la 0.4.0 se llama "Dinero fácil" y trae bancos y corrupción juntos.
-- Esquina inferior izquierda (escritorio, no en celular): `v0.4.0 · Creado por Esteban Fajardo`; la
+- Esquina inferior izquierda (escritorio, no en celular): `v0.4.1 · Creado por Esteban Fajardo`; la
   misma línea aparece al pie de la pantalla de inicio, de Opciones y del final.
 
 ### Idiomas (i18n.js) — v0.3
@@ -519,10 +519,41 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   selector, versión y crédito en la esquina. `npm test` OK y revisado con capturas en los dos idiomas
   (inicio, escritorio, carta con recorrido, banco, periódico, opciones, cambio de idioma en caliente,
   celular y plano en celular). Al subir de versión: cambiar `js/version.js` y `package.json`.
-- Versión 0.4 + 0.5 (2026-12-22, terminada y probada, sin publicar): mercado de crédito, Gaceta y
-  corrupción. `npm test` OK (6 archivos) y revisada con capturas en escritorio y celular. Sale como
-  0.4.0 "Dinero fácil" en un solo push (si el dueño prefiere 0.5.0, cambiar version.js, package.json
-  y la entrada de changelog.js).
+- Versión 0.4.0 "Dinero fácil" (2026-12-22, publicada): mercado de crédito, Gaceta y corrupción.
+- Versión 0.4.1 "Fe de erratas" (2026-12-22): dos reportes de jugadores.
+  - Música entrecortada al volver de otra pestaña: el navegador frena los temporizadores en segundo
+    plano y las notas atrasadas sonaban de golpe. `music.js` ahora pausa el temporizador con la pestaña
+    escondida, retoma con `next = currentTime` al volver y, si el reloj se atrasa, salta las notas
+    perdidas en vez de tocarlas juntas. Probado en Chrome real por el protocolo DevTools (headless con
+    `--virtual-time-budget` se cuelga con audio sonando).
+  - "Tengo que pagar la cuota a mano": no era cierto (las cuotas siempre se descuentan al cerrar el
+    mes), pero en los meses de gracia el saldo no baja y la tabla solo mostraba "Prepagar". Ahora tiene
+    columna "Cuota del mes", nota de que se descuenta sola y "en gracia: solo intereses hasta la cuota
+    N"; en celular la tabla se vuelve tarjetas.
+
+### Plan acordado (2026-12-22): v0.5 → v0.9, todo en UN solo push al final
+El dueño aprobó todo; se desarrolla en orden y se publica junto cuando todo esté probado.
+1. **v0.5 "Menos papel"** (los que juegan dicen que hay mucho texto): ficha con íconos arriba de cada
+   documento (💰 😊 🏭 ⚡…) para decidir sin leer, cartas de 2–3 frases, nota de la secretaria en una
+   línea, periódico con titular + una línea, tutorial con notas de 1–2 frases.
+2. **v0.6 "Tierra"**: tipos de municipio sorteados (costero caribe, costero pacífico, valle andino
+   sin mar, montaña/páramo con posible volcán ~15%, llanura, árido); el mar ya no sale siempre.
+   Terrenos nuevos (playa, manglar, selva, páramo, desierto, volcán). Recursos que se agotan "a lo Age
+   of Empires": bosque → aserradero (dinero, contamina, tala casillas; reforestar), cantera (abarata
+   obras cercanas), mina que se agota, puerto pesquero, pozo petrolero, salinas, parque solar; vender
+   sobrantes a los vecinos con los convenios. **Los vecinos cambian según la geografía** (decidido).
+3. **v0.7 "Gestión del riesgo"**: desastres según la geografía (tsunami y huracán en costa, terremoto
+   en montaña/Pacífico, erupción si hay volcán, vendaval/tornado en llanura, deslizamiento, sequía e
+   incendio). **Frecuencia: más o menos 1 de cada 5 partidas** (decidido). Avisos previos (volcán con
+   alertas, huracán con días de aviso), momento interactivo de mandar cuadrillas en el plano con reloj,
+   prevención (bomberos, alerta temprana, diques, norma sismorresistente, seguro), reconstrucción con
+   condiciones y sobres de contratistas. Un desastre no acaba la partida solo.
+4. **v0.8 "Plan de Desarrollo"**: 3 promesas de campaña elegidas al empezar que cuentan al final,
+   inauguraciones (cortar la cinta) y rueda de prensa con reloj en escándalos y desastres.
+5. **v0.9 "Papeles"**: documentos falsos con inconsistencias visibles (sello, firma, fecha) y sesión
+   del Concejo para lo grande.
+Cuidar en todas: partidas guardadas (lo nuevo solo en partidas nuevas), Villa del Ensayo igual para
+todos, minijuegos usables con el dedo y reloj que se pueda apagar en Opciones, bot y es/en, Gaceta.
 - Publicado: repo `github.com/estebanfajardom/city-hall` (rama `main`) conectado a Vercel (preset
   "Other", sin build; cada push a `main` despliega solo).
 - Analítica (las dos se cargan en `index.html` solo fuera de localhost/file:, así no contamos pruebas):

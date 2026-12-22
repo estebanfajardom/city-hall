@@ -1070,6 +1070,7 @@ ol.conditions li { margin-bottom: .35rem; }
 .offer-actions .btn-sign { padding: .5rem .8rem; font-size: .9rem; }
 .my-loans h3 { font: 700 1.1rem var(--serif); margin: .4rem 0; }
 .loans { width: 100%; border-collapse: collapse; font: .8rem var(--mono); }
+.loans-note { margin: 0 0 .4rem; font-size: .8rem; }
 .loans th { text-align: left; font: 700 .72rem var(--serif); text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid #2b2520; padding: .2rem .4rem; }
 .loans td { padding: .3rem .4rem; border-bottom: 1px dotted #b9a77e; }
 .glossary { margin-top: 1rem; font-size: .85rem; }
@@ -1315,6 +1316,13 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   .offers { grid-template-columns: 1fr; }
   .glossary dl { grid-template-columns: 1fr; }
   .loans { font-size: .7rem; }
+  /* Créditos vigentes como tarjetas: la tabla de 7 columnas no cabe */
+  .loans thead { display: none; }
+  .loans tr { display: grid; grid-template-columns: repeat(4, auto); gap: .15rem .6rem; padding: .45rem 0; border-bottom: 1px dotted #b9a77e; }
+  .loans td { border: 0; padding: 0; }
+  .loans td[data-label]::before { content: attr(data-label); display: block; font: 700 .58rem var(--serif); text-transform: uppercase; letter-spacing: .05em; color: #7a6247; }
+  .loans td:first-child { grid-column: 1 / -1; font-weight: bold; }
+  .loans td:nth-child(6), .loans td:last-child { grid-column: 1 / -1; }
   .corner-opt { top: .4rem; right: .4rem; }
   .corner-credit { display: none; }
   .setup > .lang-pick { top: .5rem; left: .5rem; }

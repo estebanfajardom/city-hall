@@ -136,6 +136,26 @@ class MusicEngine {
     this.step = 0;
     this.melodyNote = 2;
     this.timer = setInterval(() => this.tick(), 60);
+    // Al cambiar de pestaña el navegador frena los temporizadores (1 vez por segundo) y las notas se
+    // atrasan; al volver sonaban todas juntas y luego entrecortado (lo reportó un jugador). Ahora se
+    // pausa al esconder la pestaña y se retoma limpio al volver.
+    if (!this.onVisibility && typeof document !== 'undefined') {
+      this.onVisibility = () => {
+        if (!this.enabled) return;
+        if (document.hidden) {
+          clearInterval(this.timer);
+          this.timer = null;
+        } else if (!this.timer) {
+          const resumed = a.ctx.state === 'running' ? Promise.resolve() : a.ctx.resume();
+          resumed.catch(() => {}).finally(() => {
+            if (!this.enabled || this.timer || document.hidden) return;
+            this.next = a.ctx.currentTime + 0.1;
+            this.timer = setInterval(() => this.tick(), 60);
+          });
+        }
+      };
+      document.addEventListener('visibilitychange', this.onVisibility);
+    }
   }
 
   stop() {
@@ -146,7 +166,10 @@ class MusicEngine {
 
   tick() {
     const a = audio();
-    if (!a) return;
+    if (!a || a.ctx.state !== 'running') return;
+    // Si el reloj se atrasó (pestaña en segundo plano, equipo lento), se saltan las notas perdidas
+    // en vez de tocarlas todas de golpe
+    if (this.next < a.ctx.currentTime - 0.05) this.next = a.ctx.currentTime + 0.05;
     while (this.next < a.ctx.currentTime + 0.25) {
       this.schedule(this.step, this.next);
       // Dentro de un ánimo el tempo se acerca al objetivo poco a poco (acelerando, no a saltos)

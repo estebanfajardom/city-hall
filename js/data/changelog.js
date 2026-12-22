@@ -5,6 +5,33 @@
 // Tono: el de un periódico oficial con humor, tratando al jugador de "usted". Todo en es y en.
 export const CHANGELOG = [
   {
+    version: '0.4.1',
+    date: { es: 'Diciembre de 2026', en: 'December 2026' },
+    title: { es: 'Fe de erratas', en: 'Corrections' },
+    lead: {
+      es: 'Dos arreglos que nos reportaron los jugadores. Gracias por escribirnos.',
+      en: 'Two fixes reported by our players. Thank you for writing in.',
+    },
+    items: [
+      {
+        icon: '🎻',
+        title: { es: 'Música sin cortes', en: 'Music without stutters' },
+        text: {
+          es: 'Si cambiaba de pestaña y volvía, la música sonaba entrecortada. Ahora se pausa mientras usted no está y retoma limpia al volver.',
+          en: 'If you switched tabs and came back, the music stuttered. Now it pauses while you are away and picks up cleanly when you return.',
+        },
+      },
+      {
+        icon: '🏦',
+        title: { es: 'Las cuotas, a la vista', en: 'Payments in plain sight' },
+        text: {
+          es: 'Las cuotas siempre se descontaron solas al cerrar el mes, pero no se veían. Ahora la tabla de créditos muestra la cuota de cada mes y aclara cuándo un crédito está en gracia (solo intereses, por eso el saldo no baja). Prepagar sigue siendo opcional.',
+          en: "Loan payments were always taken out automatically at month's end, but you couldn't see them. Now the loans table shows each month's payment and says when a loan is in its grace period (interest only, which is why the balance doesn't drop). Prepaying is still optional.",
+        },
+      },
+    ],
+  },
+  {
     version: '0.4.0',
     date: { es: 'Diciembre de 2026', en: 'December 2026' },
     title: { es: 'Dinero fácil', en: 'Easy money' },

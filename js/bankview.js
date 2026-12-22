@@ -1,6 +1,7 @@
 // Ventana de Hacienda: comparador de créditos y créditos vigentes.
 import { debtIndicators, quoteAll, usuryRate, bankingRate, lightName } from './banking.js';
 import { TERM_OPTIONS } from './data/banks.js';
+import { loanStep } from './finance.js';
 import { prepayCost } from './game.js';
 import { money, esc } from './format.js';
 import { T, tr } from './i18n.js';
@@ -99,17 +100,28 @@ function loansHTML(state) {
     if (l.status === 'pending') return l.waits > 1 ? T('Desembolso «en verificación»', 'Disbursement "under review"') : T('Desembolso al cierre', "Disbursed at month's end");
     const notes = [];
     if (l.balloon) notes.push(T(`cuota globo en el mes ${l.term}`, `balloon payment at month ${l.term}`));
-    else if (l.monthsPaid < l.grace) notes.push(T('en gracia', 'in grace period'));
+    else if (l.monthsPaid < l.grace) notes.push(T(`en gracia: solo intereses hasta la cuota ${l.grace}`, `grace period: interest only until payment ${l.grace}`));
     if (l.stepUp) notes.push(T(`tasa promocional hasta la cuota ${l.stepUp.after}`, `promo rate until payment ${l.stepUp.after}`));
     if (l.accel) notes.push(T('cláusula aceleratoria', 'acceleration clause'));
     const text = notes.length ? notes.join(' · ') : T('al día', 'up to date');
     return text[0].toUpperCase() + text.slice(1);
   };
-  return `<table class="loans"><thead><tr><th>${T('Banco', 'Bank')}</th><th>${T('Saldo', 'Balance')}</th><th>${T('Tasa', 'Rate')}</th><th>${T('Cuotas', 'Payments')}</th><th>${T('Estado', 'Status')}</th><th></th></tr></thead><tbody>
+  // Una jugadora creyó que tenía que pagar las cuotas a mano (el saldo no bajaba en los meses de
+  // gracia y solo se veía el botón de prepagar): se muestra la cuota y se aclara que se descuenta sola.
+  const due = (l) => {
+    if (l.status !== 'active') return '—';
+    const { interest, capital } = loanStep(l);
+    return money(Math.round(interest + capital));
+  };
+  return `<p class="muted loans-note">${T(
+    'Las cuotas se descuentan solas de la tesorería al cerrar cada mes. Prepagar es opcional: salda todo el crédito de una vez.',
+    'Payments come out of the treasury automatically when each month closes. Prepaying is optional: it settles the whole loan at once.',
+  )}</p>
+  <table class="loans"><thead><tr><th>${T('Banco', 'Bank')}</th><th>${T('Saldo', 'Balance')}</th><th>${T('Cuota del mes', 'This month')}</th><th>${T('Tasa', 'Rate')}</th><th>${T('Cuotas', 'Payments')}</th><th>${T('Estado', 'Status')}</th><th></th></tr></thead><tbody>
     ${state.loans
       .map(
-        (l) => `<tr><td>${esc(l.bankName)}</td><td>${money(l.balance)}</td><td>${l.rateEA.toFixed(2)}%</td>
-        <td>${l.monthsPaid}/${l.term}</td><td>${status(l)}</td>
+        (l) => `<tr><td>${esc(l.bankName)}</td><td data-label="${T('Saldo', 'Balance')}">${money(l.balance)}</td><td data-label="${T('Cuota del mes', 'This month')}">${due(l)}</td><td data-label="${T('Tasa', 'Rate')}">${l.rateEA.toFixed(2)}%</td>
+        <td data-label="${T('Cuotas', 'Payments')}">${l.monthsPaid}/${l.term}</td><td data-label="${T('Estado', 'Status')}">${status(l)}</td>
         <td>${l.status === 'active' ? `<button class="btn small" data-prepay="${l.id}">${T('Prepagar', 'Prepay')} ${money(prepayCost(l))}</button>` : ''}</td></tr>`,
       )
       .join('')}</tbody></table>`;
