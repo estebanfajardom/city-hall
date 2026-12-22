@@ -117,7 +117,7 @@ for (const diff of Object.keys(DIFFICULTIES)) {
         while (takeNext(s)) {
           const d = s.desk;
           docsSeen++;
-          assert(d.container && d.style && d.signer, `partida ${g}: documento sin presentación (${d.kind})`);
+          assert(d.container && d.style && (d.signer || d.kind === 'bribe'), `partida ${g}: documento sin presentación (${d.kind})`);
           if (lookAt) checkHTML(`partida ${g}: documento ${d.kind}`, () => containerHTML(d, s) + renderDoc(d, s, true));
           if (d.kind === 'proposal' && r.chance(0.15)) {
             const t = r.pick(s.map.tiles);

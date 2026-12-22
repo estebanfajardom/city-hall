@@ -6,6 +6,7 @@ import { computeBalance } from './economy.js';
 import { monthlyRate, schedule } from './finance.js';
 import { T } from './i18n.js';
 import { money } from './format.js';
+import { ratePremium, corruptionOf } from './corruption.js';
 
 // Nombre del semáforo de endeudamiento en el idioma actual
 export const lightName = (light) => T(light.toUpperCase(), { verde: 'GREEN', amarillo: 'YELLOW', rojo: 'RED' }[light] || light.toUpperCase());
@@ -13,17 +14,54 @@ export const lightName = (light) => T(light.toUpperCase(), { verde: 'GREEN', ama
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100;
 
-/** Bancos de esta partida: nombre y condiciones sorteadas. */
-export function generateBanks(rng) {
-  return Object.entries(BANK_TYPES).map(([type, t]) => ({
-    id: type,
-    type,
-    name: rng.pick(BANK_NAMES[type]),
-    spread: round1(rng.range(t.spread[0], t.spread[1])),
-    cap: t.capFixed ? Math.round(rng.range(t.capFixed[0], t.capFixed[1]) / 1000) * 1000 : null,
-    capIncome: t.capIncome ? round2(rng.range(t.capIncome[0], t.capIncome[1])) : null,
-  }));
+/**
+ * Bancos de esta partida: nombre y condiciones sorteadas.
+ * `traits` (otro Rng, opcional) sortea además las condiciones de cada banco (desembolso, gracia,
+ * comisión, prepago, aprobación mínima) entre las opciones de `vary`. Va en un Rng aparte para no
+ * mover el resto de la partida (el plano y los documentos salen iguales con la misma semilla).
+ */
+export function generateBanks(rng, traits = null) {
+  return Object.entries(BANK_TYPES).map(([type, t]) => {
+    const bank = {
+      id: type,
+      type,
+      name: rng.pick(BANK_NAMES[type]),
+      spread: round1(rng.range(t.spread[0], t.spread[1])),
+      cap: t.capFixed ? Math.round(rng.range(t.capFixed[0], t.capFixed[1]) / 1000) * 1000 : null,
+      capIncome: t.capIncome ? round2(rng.range(t.capIncome[0], t.capIncome[1])) : null,
+    };
+    if (traits) {
+      for (const [key, options] of Object.entries(t.vary || {})) {
+        bank[key] = traits.weighted(options.map((o) => (Array.isArray(o) ? o : [o, 1])));
+      }
+    }
+    return bank;
+  });
 }
+
+/** Condiciones de un banco: las sorteadas en la partida o, en partidas viejas, las de siempre. */
+export function bankTerms(bank) {
+  const t = BANK_TYPES[bank.type];
+  const pickV = (k) => (bank[k] !== undefined ? bank[k] : t[k]);
+  return {
+    disburse: pickV('disburse'),
+    grace: pickV('grace'),
+    fee: pickV('fee'),
+    prepay: pickV('prepay'),
+    minApproval: pickV('minApproval') || 0,
+  };
+}
+
+/** Lo que el municipio le debe hoy a un banco (los créditos por desembolsar cuentan completos). */
+export function exposure(state, bankId) {
+  return state.loans.filter((l) => l.bankId === bankId).reduce((s, l) => s + l.balance, 0);
+}
+
+/** Restricciones vigentes por un plan de salvamento (partidas viejas: ninguna). */
+export const restrictions = (state) => ({ freeze: state.restrictions?.freeze || 0, noCredit: state.restrictions?.noCredit || 0 });
+
+// Ánimo del banco este mes (eventos del mercado, ver economy.js): promoción, exigente o cerrado
+const moodOf = (bank) => (bank.mood && bank.mood.months > 0 ? bank.mood : null);
 
 /** Interés bancario corriente y tasa de usura (1,5 × IBC), en % E.A. */
 export const bankingRate = (state) => round1(state.ibr + 8);
@@ -60,8 +98,29 @@ const closest = (arr, v) => arr.reduce((a, b) => (Math.abs(b - v) < Math.abs(a -
  */
 export function quote(state, bank, amount, termWanted) {
   const t = BANK_TYPES[bank.type];
-  const base = { bank, type: t, available: false };
+  const terms = bankTerms(bank);
+  const mood = moodOf(bank);
+  const base = { bank, type: t, available: false, mood };
   const ind = debtIndicators(state);
+  const r = restrictions(state);
+  if (r.noCredit > 0) {
+    return {
+      ...base,
+      reason: T(
+        `El plan de salvamento le prohíbe tomar créditos nuevos durante ${r.noCredit} mes(es) más.`,
+        `The bailout plan bars you from taking new loans for ${r.noCredit} more month(s).`,
+      ),
+    };
+  }
+  if (mood?.kind === 'closed') {
+    return {
+      ...base,
+      reason: T(
+        `Suspendió los créditos a municipios mientras revisa su cartera (${mood.months} mes(es) más).`,
+        `It has suspended lending to towns while it reviews its portfolio (${mood.months} more month(s)).`,
+      ),
+    };
+  }
   if (!t.lights.includes(ind.light)) {
     return {
       ...base,
@@ -71,18 +130,35 @@ export function quote(state, bank, amount, termWanted) {
       ),
     };
   }
-  if (t.minApproval && state.approval < t.minApproval) {
+  if (bank.type === 'fomento' && corruptionOf(state) >= 50) {
     return {
       ...base,
-      reason: T(`El comité de crédito exige al menos ${t.minApproval}% de aprobación ciudadana.`, `The credit committee requires at least ${t.minApproval}% public approval.`),
+      reason: T(
+        'No financia administraciones bajo sospecha de corrupción.',
+        'It does not finance administrations suspected of corruption.',
+      ),
+    };
+  }
+  if (terms.minApproval && state.approval < terms.minApproval) {
+    return {
+      ...base,
+      reason: T(`El comité de crédito exige al menos ${terms.minApproval}% de aprobación ciudadana.`, `The credit committee requires at least ${terms.minApproval}% public approval.`),
     };
   }
 
   const term = closest(t.terms, termWanted);
-  let rate = state.ibr + bank.spread + (state.rules.rateAdj || 0);
+  let rate = state.ibr + bank.spread + (state.rules.rateAdj || 0) + (mood && mood.kind !== 'closed' ? mood.delta : 0);
   if (t.approvalDiscount) rate -= (state.approval - 50) * 0.05;
+  // Riesgo reputacional (v0.5): la corrupción encarece; ser intachable abarata medio punto
+  const reputation = ratePremium(state);
+  rate += reputation;
+  // Si ya le debe a este banco, presta menos (tope total) y cobra un poco más por concentración
+  const owed = exposure(state, bank.id);
+  const concentration = owed > 0 ? 1 : 0;
+  rate += concentration;
 
-  const cap = bank.cap ?? Math.round((bank.capIncome * ind.income) / 1000) * 1000;
+  const limit = bank.cap ?? Math.round((bank.capIncome * ind.income) / 1000) * 1000;
+  const cap = Math.max(0, limit - owed);
   const level = t.lights.includes('rojo') ? 'rojo' : t.lights.includes('amarillo') ? 'amarillo' : 'verde';
   const room = level === 'rojo' ? Infinity : headroom(ind, Math.max(rate, 1), level);
   const approved = Math.floor(Math.min(amount, cap, room) / 1000) * 1000;
@@ -90,9 +166,14 @@ export function quote(state, bank, amount, termWanted) {
     return {
       ...base,
       reason:
-        room < t.minAmount
-          ? T('Su capacidad de endeudamiento ya no alcanza para este banco.', 'Your borrowing capacity is no longer enough for this bank.')
-          : T(`El monto mínimo es de ${money(t.minAmount)}.`, `The minimum amount is ${money(t.minAmount)}.`),
+        cap < t.minAmount && owed > 0
+          ? T(
+              `Ya le debe ${money(owed)} a este banco: llegó al tope de lo que le presta al municipio (${money(limit)}).`,
+              `You already owe this bank ${money(owed)}: you've reached the most it will lend the town (${money(limit)}).`,
+            )
+          : room < t.minAmount
+            ? T('Su capacidad de endeudamiento ya no alcanza para este banco.', 'Your borrowing capacity is no longer enough for this bank.')
+            : T(`El monto mínimo es de ${money(t.minAmount)}.`, `The minimum amount is ${money(t.minAmount)}.`),
     };
   }
 
@@ -104,9 +185,9 @@ export function quote(state, bank, amount, termWanted) {
   const cappedByUsury = rate >= usury;
   rate = round2(Math.max(1, Math.min(rate, usury - 0.1)));
 
-  const rows = schedule({ principal: approved, rateEA: rate, term, grace: t.grace, system: t.system });
+  const rows = schedule({ principal: approved, rateEA: rate, term, grace: terms.grace, system: t.system });
   const totalInterest = rows.reduce((s, r) => s + r.interest, 0);
-  const fee = Math.round(approved * t.fee);
+  const fee = Math.round(approved * terms.fee);
   const payments = rows.map((r) => r.payment);
   return {
     ...base,
@@ -117,9 +198,13 @@ export function quote(state, bank, amount, termWanted) {
     rateEA: rate,
     rateMV: monthlyRate(rate) * 100,
     surcharge,
+    concentration,
+    reputation,
+    owed,
+    limit,
     cappedByUsury,
     term,
-    grace: t.grace,
+    grace: terms.grace,
     system: t.system,
     fee,
     net: approved - fee,
@@ -128,8 +213,8 @@ export function quote(state, bank, amount, termWanted) {
     lastPayment: payments[payments.length - 1],
     totalInterest,
     totalCost: totalInterest + fee,
-    disburse: t.disburse,
-    prepay: t.prepay,
+    disburse: terms.disburse,
+    prepay: terms.prepay,
     scandal: t.scandal || 0,
     lightAfter: after.light,
     schedule: rows,

@@ -57,6 +57,18 @@ export const BANK_NAMES = {
   financiera: ['Inversiones Rápidas El Dorado', 'Crediágil Corporativo', 'Capital Inmediato S.A.S.', 'Finanzas Relámpago'],
 };
 
+// Entidades que mandan ofertas de crédito sin que nadie las pida (v0.4, ver offers.js)
+export const OFFER_LENDERS = [
+  'Atlántica Capital S.A.',
+  'CrediMunicipios S.A.S.',
+  'Fondo Inversor del Caribe',
+  'Banco Global Express',
+  'Grupo Financiero Horizonte',
+  'Unión Crediticia del Norte',
+  'Prestamás Corporativo',
+  'Banco Internacional de Inversión Local',
+];
+
 export const MOTTOS = [
   'Labor omnia vincit',
   'Fide et labore',

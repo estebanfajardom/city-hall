@@ -8,10 +8,13 @@ import { T } from './i18n.js';
 
 const honor = (s) => (s.honorific === 'alcaldesa' ? T('Señora Alcaldesa', 'Madam Mayor') : T('Señor Alcalde', 'Mr. Mayor'));
 const isLicense = (s) => s.desk && s.desk.kind === 'proposal';
+const isOffer = (s) => s.desk && s.desk.kind === 'loanoffer';
+const isBribe = (s) => s.desk && s.desk.kind === 'bribe';
 
 // target: selectores en orden de preferencia; se usa el primero que se vea completo en pantalla.
 // wait: el paso termina cuando el jugador cumple la condición (no hay botón "Siguiente").
 // skip: el paso no aplica en esta situación.
+// reveal: elemento que se desplaza a la vista al mostrar el paso (si está fuera de la pantalla).
 const STEPS = [
   {
     title: (s) => T(`Bienvenid${s.honorific === 'alcaldesa' ? 'a' : 'o'} a su despacho`, 'Welcome to your office'),
@@ -109,12 +112,63 @@ const STEPS = [
     skip: () => !document.querySelector('#actions .btn'),
   },
   {
+    target: ['#stamps'],
+    title: () => T('Decida', 'Decide'),
+    text: () =>
+      T(
+        'Cuando tenga claro qué hacer con esta licencia, apruébela, recházela o mande una contraoferta. Recuerde: el terreno que dice el contratista no es el que muestra el plano.',
+        "Once you know what to do with this permit, approve it, reject it or send a counteroffer. Remember: the ground the contractor declares is not what the map shows.",
+      ),
+    hint: () => T('Selle la licencia', 'Stamp the permit'),
+    wait: (s, snap) => s.outbox > snap.outbox,
+    skip: (s) => !isLicense(s),
+  },
+  {
+    target: ['#inbox .tray-box', '#inbox'],
+    title: () => T('Una carta del banco', 'A letter from the bank'),
+    text: () => T('Llegó correspondencia de una entidad financiera. Tómela de la bandeja.', 'Mail has arrived from a lender. Take it from the tray.'),
+    hint: () => T('Haga clic en la bandeja', 'Click the tray'),
+    wait: (s) => !!s.desk,
+    skip: (s) => (!s.desk && !s.inbox.length) || isOffer(s),
+  },
+  {
+    target: ['[data-clause="rate"]', '#workspace .fine-print', '#workspace'],
+    reveal: '[data-clause="rate"]',
+    title: () => T('Lea la letra pequeña', 'Read the fine print'),
+    text: () =>
+      T(
+        'Desconfíe también de los bancos. Esta oferta luce divina: tasa baja, cuota baja, desembolso ágil. Pero las condiciones generales dicen que <b>la tasa es promocional</b> y que después se dispara. Otras ofertas esconden cuotas globo, cobros de todo el saldo si la caja cierra en rojo o desembolsos que nunca llegan. Y algunas son buenas de verdad: por eso hay que leerlas, no rechazarlas todas.',
+        "Be suspicious of banks, too. This offer looks wonderful: low rate, low payment, quick disbursement. But the general terms say <b>the rate is promotional</b> and shoots up afterwards. Other offers hide balloon payments, calling in the whole balance if the treasury closes in the red, or disbursements that never arrive. And some are genuinely good: that's why you read them instead of rejecting them all.",
+      ),
+    hint: () => T('Firme o rechace la oferta', 'Sign or reject the offer'),
+    wait: (s, snap) => s.outbox > snap.outbox,
+    skip: (s) => !isOffer(s),
+  },
+  {
+    target: ['#inbox .tray-box', '#inbox'],
+    title: () => T('Un sobre sin remitente', 'An envelope with no sender'),
+    text: () => T('Llegó algo sin remitente ni radicado. Ábralo con cuidado.', 'Something arrived with no sender and no filing number. Open it carefully.'),
+    hint: () => T('Haga clic en la bandeja', 'Click the tray'),
+    wait: (s) => !!s.desk,
+    skip: (s) => (!s.desk && !s.inbox.length) || isBribe(s),
+  },
+  {
+    target: ['#ledger .stat-integrity', '#workspace'],
+    title: () => T('Dinero fácil', 'Easy money'),
+    text: () =>
+      T(
+        'Un contratista le ofrece efectivo por debajo de la mesa. Si lo acepta, entra dinero hoy, pero baja su <b>integridad</b> (aquí, en la libreta) y queda una prueba en un expediente que <b>nunca se borra</b>. Con un Despacho corrupto los créditos salen más caros, los contratistas mienten más y las obras rinden menos. Y tarde o temprano llegan la Contraloría (multas), la Procuraduría (destitución) o la Fiscalía (cárcel), a veces cuando ya terminó su periodo. Si lo rechaza, lo denunciamos, y un Despacho intachable consigue mejores tasas.',
+        'A contractor offers you cash under the table. If you take it, money comes in today, but your <b>integrity</b> drops (here, in the ledger) and evidence goes into a case file that is <b>never erased</b>. With a corrupt Office, loans get pricier, contractors lie more and public works perform worse. And sooner or later the Comptroller (fines), the Inspector General (removal from office) or the prosecutors (prison) show up, sometimes after your term is over. If you reject it, we report it, and a spotless Office gets better rates.',
+      ),
+    skip: (s) => !isBribe(s),
+  },
+  {
     target: ['#phone', '[data-open="bank"]'],
     title: () => T('El teléfono de Hacienda', 'The Treasury phone'),
     text: () =>
       T(
-        '¿Le falta dinero? Levante el teléfono: seis bancos le cotizan y usted compara tasa, cuota, plazo y costo total. Cuide el semáforo de endeudamiento: en rojo solo le prestan los agiotistas.',
-        'Short on money? Pick up the phone: six banks will quote you and you compare rate, payment, term and total cost. Watch the debt traffic light: on red, only loan sharks will lend to you.',
+        '¿Le falta dinero? Levante el teléfono: seis bancos le cotizan y usted compara tasa, cuota, plazo y costo total. Sus condiciones cambian en cada gestión y durante la partida, así que compare cada vez. Cuide el semáforo de endeudamiento: en rojo solo le prestan los agiotistas.',
+        'Short on money? Pick up the phone: six banks will quote you and you compare rate, payment, term and total cost. Their terms change every term and during the game, so compare every time. Watch the debt traffic light: on red, only loan sharks will lend to you.',
       ),
   },
   {
@@ -241,6 +295,7 @@ function tick() {
   if (shownStep !== s.tutorial.step) {
     shownStep = s.tutorial.step;
     hooks.save();
+    if (step.reveal) document.querySelector(step.reveal)?.scrollIntoView({ block: 'center' });
     renderCard(s, step);
   }
   place();

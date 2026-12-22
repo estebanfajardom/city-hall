@@ -16,6 +16,9 @@ import { POLICIES, BARRIOS, VEREDAS } from './data/policies.js';
 import { person } from './data/names.js';
 import { isBuildable } from './map.js';
 import { computeBalance, clamp } from './economy.js';
+import { marketDocs, makeLoanOffer } from './offers.js';
+import { bribeDocs, makeBribe, liarFactor } from './corruption.js';
+import { debtIndicators, restrictions } from './banking.js';
 import { money } from './format.js';
 import { tr, bi, pick } from './i18n.js';
 
@@ -65,8 +68,26 @@ export function generateMonthDocs(state, rng) {
       kind === 'proposal' ? makeProposal(state, rng, bal, used) : kind === 'trade' ? makeTrade(state, rng, used) : makePolicy(state, rng);
     if (d) docs.push(d);
   }
+  // Ofertas de crédito y plan de salvamento (v0.4; nunca en el mes 1)
+  docs.push(...marketDocs(state, rng, newDoc, dress));
+  // Sobres sin remitente (v0.5; nunca en el mes 1)
+  docs.push(...bribeDocs(state, rng, { newDoc, dress, debtLight: debtIndicators(state).light, noCreditOpen: restrictions(state).noCredit > 0 }));
   for (const d of docs) d.tilt = Math.round(rng.range(-1.4, 1.4) * 10) / 10;
   return docs;
+}
+
+/** Sobre sin remitente fijo (el del tutorial). */
+export function tutorialBribe(state, rng) {
+  const d = makeBribe(state, rng, { newDoc, dress }, 'kickback');
+  d.tilt = Math.round(rng.range(-1.4, 1.4) * 10) / 10;
+  return d;
+}
+
+/** Oferta de crédito con trampas fijas (la del tutorial). */
+export function tutorialOffer(state, rng, traps) {
+  const d = makeLoanOffer(state, rng, newDoc, dress, { traps });
+  d.tilt = Math.round(rng.range(-1.4, 1.4) * 10) / 10;
+  return d;
 }
 
 function welcomeLetter(state, rng) {
@@ -152,7 +173,9 @@ function makeProposal(state, rng, bal, used) {
   const contractor = state.contractors[ci];
   const res = evaluateSite(type, state.map, tile.x, tile.y);
   let claimed = tile.terrain;
-  const lieChance = clamp(state.rules.liarChance * (1.5 - contractor.honesty), 0, 0.95);
+  // Desde el mes 2 la reputación del Despacho cuenta: con un alcalde corrupto mienten más (v0.5)
+  const rep = state.month >= 2 ? liarFactor(state) : 1;
+  const lieChance = clamp(state.rules.liarChance * (1.5 - contractor.honesty) * rep, 0, 0.95);
   if ((!res.ok || res.bad > 0) && rng.chance(lieChance)) {
     const options = (def.allowed || ['llanura']).filter((t) => t !== 'pantano' && t !== tile.terrain);
     claimed = options.length ? rng.pick(options) : 'llanura';

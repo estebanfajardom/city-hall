@@ -9,8 +9,12 @@ import { BUILDINGS } from './data/buildings.js';
 import { TRADE_KINDS } from './data/cities.js';
 import { cityName as randomCityName } from './data/names.js';
 import { computeBalance } from './economy.js';
-import { debtIndicators, lightName } from './banking.js';
-import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML } from './views.js';
+import { debtIndicators, lightName, restrictions } from './banking.js';
+import { pressure } from './pressure.js';
+import { integrityLevel, corruptionOf, entityName } from './corruption.js';
+import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML } from './views.js';
+import { CHANGELOG, newerThan } from './data/changelog.js';
+import { VERSION } from './version.js';
 import { bankHTML } from './bankview.js';
 import { roomSVG, updateClock } from './room.js';
 import { money, signedMoney, num, esc } from './format.js';
@@ -65,6 +69,51 @@ export function boot() {
   });
   setInterval(() => updateClock(document), 20000);
   showSetup();
+  // ¿Versión nueva? A quien ya jugaba se le muestra la Gaceta con las novedades (y si tiene partida
+  // guardada, se le pregunta si la continúa o empieza de cero). Quien llega por primera vez no la ve.
+  const returning = Save.load() || settings.tutorialDone || settings.seenVersion;
+  const fresh = newerThan(settings.seenVersion || '0.3.0');
+  if (settings.seenVersion !== VERSION) {
+    settings.seenVersion = VERSION;
+    saveSettings(settings);
+    if (returning && fresh.length) showNews('update', () => showSetup(), fresh);
+  }
+}
+
+/** Gaceta Municipal. mode 'update': versión nueva al abrir el juego · 'browse': desde Opciones. */
+function showNews(mode, onBack, entries = CHANGELOG) {
+  const saved = mode === 'update' ? Save.load() : null;
+  const canContinue = saved && !saved.status ? saved : null;
+  let confirming = false;
+  const draw = () =>
+    openModal('news', gazetteHTML(entries.length ? entries : CHANGELOG.slice(0, 1), { mode, saved: canContinue, confirming }), (root) => {
+      root.querySelector('[data-close]')?.addEventListener('click', () => {
+        sfx.paper();
+        onBack();
+      });
+      root.querySelector('[data-continue]')?.addEventListener('click', () => {
+        closeModal();
+        track('game_resume', { difficulty: canContinue.difficulty, month: canContinue.month });
+        startWith(canContinue);
+      });
+      root.querySelector('[data-fresh]')?.addEventListener('click', () => {
+        confirming = true;
+        sfx.click();
+        draw();
+      });
+      root.querySelector('[data-fresh-no]')?.addEventListener('click', () => {
+        confirming = false;
+        sfx.click();
+        draw();
+      });
+      root.querySelector('[data-fresh-yes]')?.addEventListener('click', () => {
+        Save.clear();
+        sfx.paper();
+        showSetup();
+      });
+    });
+  sfx.newspaper();
+  draw();
 }
 
 /** Guarda la partida de verdad (en el tutorial, solo le copia el avance del recorrido; nunca la de práctica). */
@@ -189,24 +238,8 @@ function unlockAudio() {
 
 const motion = () => !settings.reduceMotion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** 0 = todo tranquilo · 1 = me está llevando el demonio. Mueve la música. */
-function stress(s) {
-  const b = computeBalance(s);
-  const target = s.rules.electionTarget;
-  let v = 0;
-  v += Math.max(0, (target - s.approval) / 35);
-  // En rojo pesa más entre más cerca esté la intervención (quiebra)
-  if (s.money < 0) v += 0.35 + 0.5 * Math.min(1, s.money / s.rules.bankruptcy);
-  else if (s.money < 30000) v += 0.15;
-  if (b.net < 0) v += 0.1;
-  v += b.blackout * 1.5 + b.overflowRatio;
-  v += Math.max(0, (s.pollution - 40) / 60);
-  const light = debtIndicators(s).light;
-  if (light === 'amarillo') v += 0.1;
-  if (light === 'rojo') v += 0.3;
-  if (s.month > s.maxMonths - 3 && s.approval < target) v += 0.15;
-  return Math.max(0, Math.min(1, v));
-}
+/** 0 = todo tranquilo · 1 = me está llevando el demonio. Mueve la música (ver pressure.js). */
+const stress = pressure;
 
 // ---------------------------------------------------------------------------
 // Inicio de partida
@@ -592,7 +625,12 @@ async function stampAndSend(action, payload) {
       );
     }
   }
+  const deciding = state.desk;
   const msg = G.decide(state, action, payload);
+  if (!real && action === 'approve' && (deciding?.kind === 'loanoffer' || deciding?.kind === 'rescue')) {
+    track('loan_taken', { bank_type: deciding.kind === 'rescue' ? 'rescate' : 'oferta', term: deciding.term, traps: deciding.traps?.length || 0 });
+  }
+  if (!real && deciding?.kind === 'bribe') track('bribe', { kind: deciding.bribe, accepted: action === 'approve' });
   busy = false;
   counterOpen = false;
   pickMode = false;
@@ -671,6 +709,7 @@ function renderLedger() {
       ap < 35 ? 'bad' : ap >= target ? 'good' : '',
       `<span class="meter"><i style="width:${ap}%"></i><b style="left:${target}%"></b></span>`,
     ),
+    integrityCard(),
     card(
       T('Contaminación', 'Pollution'),
       `${Math.round(state.pollution)}`,
@@ -694,6 +733,19 @@ function renderLedger() {
       <button class="icon-btn" data-open="bank" title="${T('Bancos', 'Banks')}" aria-label="${T('Bancos', 'Banks')}">🏦</button>
       <button class="icon-btn" data-open="options" title="${T('Opciones y menú', 'Options and menu')}" aria-label="${T('Opciones', 'Options')}">⚙</button></div>`,
   ].join('');
+}
+
+// Medidor de corrupción (v0.5), tipo el honor de RDR2: la barra muestra la integridad (100 − corrupción)
+function integrityCard() {
+  const lvl = integrityLevel(state);
+  const integrity = 100 - corruptionOf(state);
+  const inv = state.investigation;
+  const sub = inv
+    ? T(`Investiga ${entityName(inv.entity, 'es')}`, `Under investigation`)
+    : T('Medidor de corrupción', 'Corruption meter');
+  return `<div class="stat stat-integrity ${inv ? 'bad' : lvl.tone}" title="${T('Integridad: baja con cada sobre que acepte y sube despacio con cada mes limpio.', 'Integrity: it drops with every envelope you accept and slowly recovers with each clean month.')}">
+    <span class="label">${T('Integridad', 'Integrity')}</span><span class="value">${tr(lvl.label)}</span><span class="sub">${sub}</span>
+    <span class="meter honor"><i style="width:${integrity}%"></i></span></div>`;
 }
 
 function tileInfo(t) {
@@ -751,7 +803,11 @@ function renderContracts() {
     (l) =>
       `<li><span>🏦 ${esc(l.bankName)}</span><span>${l.status === 'pending' ? T('por desembolsar', 'to be disbursed') : `${money(l.balance)} · ${l.term - l.monthsPaid} m`}</span></li>`,
   );
-  const all = rows.concat(mods, loans);
+  const r = restrictions(state);
+  const limits = [];
+  if (r.freeze) limits.push(`<li class="bad"><span>🛟 ${T('Obras congeladas', 'Works frozen')}</span><span>${r.freeze} m</span></li>`);
+  if (r.noCredit) limits.push(`<li class="bad"><span>🛟 ${T('Sin créditos nuevos', 'No new loans')}</span><span>${r.noCredit} m</span></li>`);
+  const all = limits.concat(rows, mods, loans);
   $('#contracts').innerHTML = all.length ? all.join('') : `<li class="muted">${T('Ninguno por ahora.', 'None for now.')}</li>`;
 }
 
@@ -939,6 +995,7 @@ function showOptions(inGame) {
         if (state) renderMap();
       }
       if (e.target.closest('[data-close]')) back();
+      if (e.target.closest('[data-news]')) showNews('browse', () => showOptions(inGame));
       if (e.target.closest('[data-tutorial]')) {
         closeModal();
         replayTutorial();

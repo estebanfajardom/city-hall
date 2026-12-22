@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   reduceMotion: false,
   tutorialDone: false, // ya hizo (o saltó) el recorrido guiado alguna vez
   lang: null, // 'es' | 'en'; null = todavía no eligió (se toma el idioma del navegador)
+  seenVersion: null, // última versión cuya Gaceta de novedades vio (null = jugaba antes de la v0.4)
 };
 
 export function loadSettings() {

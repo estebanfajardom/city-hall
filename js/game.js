@@ -7,12 +7,13 @@ import { BUILDINGS, evaluateSite } from './data/buildings.js';
 import { NEIGHBOR_TYPES } from './data/cities.js';
 import { POLICIES } from './data/policies.js';
 import { DIFFICULTIES } from './data/difficulty.js';
-import { BANK_TYPES } from './data/banks.js';
 import { person, companyName, NEIGHBOR_NAMES, MOTTOS } from './data/names.js';
 import { makeCrestSpec, flagColors } from './crest.js';
 import { simulateMonth, applyEffects, clamp } from './economy.js';
-import { generateMonthDocs, scheduleTradeReply, scheduleContractorReply } from './documents.js';
-import { generateBanks, quote } from './banking.js';
+import { generateMonthDocs, scheduleTradeReply, scheduleContractorReply, tutorialOffer, tutorialBribe } from './documents.js';
+import { takeBribe, refuseBribe, canTakeBribe, qualityFactor, scaleMonthly } from './corruption.js';
+import { generateBanks, quote, bankTerms, restrictions } from './banking.js';
+import { signOffer, signRescue, rejectRescue } from './offers.js';
 import { monthlyRate } from './finance.js';
 import { money } from './format.js';
 import { T, tr } from './i18n.js';
@@ -103,7 +104,8 @@ export function newGame(options = {}) {
     staff: { secretary: person(rng) },
     neighbors,
     contractors,
-    banks: generateBanks(rng),
+    // Condiciones de cada banco sorteadas con otro Rng: no mueven el plano ni los documentos (v0.4)
+    banks: generateBanks(rng, new Rng((seed ^ 0x5eedba4c) >>> 0)),
     ibr: Math.round(rng.range(8.5, 11) * 100) / 100,
     loans: [],
     buildings: [],
@@ -120,6 +122,14 @@ export function newGame(options = {}) {
     history: [],
     lastReport: null,
     status: null,
+    restrictions: { freeze: 0, noCredit: 0 }, // plan de salvamento (v0.4)
+    rescues: 0,
+    rescueCooldown: 0,
+    corruption: 0, // medidor 0–100 (v0.5)
+    dossier: [], // expediente: pruebas de cada soborno aceptado (nunca se borran)
+    investigation: null, // { entity, monthsLeft, opened }
+    cleanMonths: 0,
+    refusedBribes: 0,
   };
   state.rngState = rng.s;
   startMonth(state);
@@ -128,8 +138,10 @@ export function newGame(options = {}) {
 
 // Tutorial: siempre la misma partida de práctica para todo el mundo (semilla fija, municipio
 // ficticio), aparte de la partida de verdad. Los documentos se ordenan para que el recorrido enseñe
-// lo que tiene que enseñar: carta de bienvenida, licencia con estudio de suelos MENTIROSO, convenio,
-// licencia honesta y petición. tests/tutorial.test.js vigila que siga así si cambia la generación.
+// lo que tiene que enseñar: carta de bienvenida, licencia con estudio de suelos MENTIROSO, oferta de
+// crédito con trampa en la letra pequeña (tasa que se dispara), sobre sin remitente (soborno de un
+// contratista), convenio, licencia honesta y petición.
+// tests/tutorial.test.js vigila que siga así si cambia la generación.
 export const TUTORIAL = { seed: 1, cityName: 'Villa del Ensayo', difficulty: 'normal' };
 
 export function tutorialGame({ honorific = 'alcalde', months = 24 } = {}) {
@@ -138,6 +150,8 @@ export function tutorialGame({ honorific = 'alcalde', months = 24 } = {}) {
   const lies = (d) => d.kind === 'proposal' && d.claimedTerrain !== tileOf(d).terrain;
   const rank = (d) => (d.kind === 'letter' ? 0 : lies(d) ? 1 : d.kind === 'trade' ? 2 : d.kind === 'proposal' ? 3 : 4);
   s.inbox.sort((a, b) => rank(a) - rank(b));
+  s.inbox.splice(2, 0, withRng(s, (r) => tutorialOffer(s, r, ['variable'])));
+  s.inbox.splice(3, 0, withRng(s, (r) => tutorialBribe(s, r)));
   return s;
 }
 
@@ -162,6 +176,16 @@ export function takeNext(state) {
 
 export function canApprove(state, doc) {
   if (doc.kind === 'proposal') {
+    const freeze = restrictions(state).freeze;
+    if (freeze > 0) {
+      return {
+        ok: false,
+        msg: T(
+          `El plan de salvamento prohíbe otorgar licencias nuevas durante ${freeze} mes(es) más.`,
+          `The bailout plan bars new building permits for ${freeze} more month(s).`,
+        ),
+      };
+    }
     const t = tileAt(state.map, doc.x, doc.y);
     const where = sectorName(doc.x, doc.y);
     if (t.building) {
@@ -170,6 +194,9 @@ export function canApprove(state, doc) {
     if (state.money < doc.cost) {
       return { ok: false, msg: T('La Tesorería no tiene fondos para este presupuesto. Puede solicitar un crédito al banco.', "The Treasury can't cover this budget. How about calling the bank?") };
     }
+  }
+  if (doc.kind === 'bribe' && !canTakeBribe(state, doc)) {
+    return { ok: false, msg: T('No hay dinero en caja para lo que piden en el sobre.', "There isn't enough cash for what the envelope asks.") };
   }
   if (doc.kind === 'policy') {
     const cost = -(POLICIES[doc.policy].approve.money || 0);
@@ -217,7 +244,8 @@ const HANDLERS = {
         y: doc.y,
         cost: doc.cost,
         ok: res.ok,
-        monthly: res.monthly,
+        // Con un alcalde corrupto los contratistas saben que nadie revisa: la obra rinde menos (v0.5)
+        monthly: scaleMonthly(res.monthly, qualityFactor(state)),
         onBuild: res.onBuild,
         floodRisk: res.floodRisk,
         notes: res.notes,
@@ -255,6 +283,21 @@ const HANDLERS = {
     return null;
   },
 
+  loanoffer(state, doc, action) {
+    return action === 'approve' ? signOffer(state, doc) : null;
+  },
+
+  rescue(state, doc, action) {
+    if (action === 'approve') return signRescue(state, doc);
+    rejectRescue(state);
+    return null;
+  },
+
+  bribe(state, doc, action, payload, rng) {
+    const deps = { applyEffects, T, money, makeLoan: favorLoan };
+    return action === 'approve' ? takeBribe(state, doc, deps) : refuseBribe(state, doc, rng, deps);
+  },
+
   letter(state, doc) {
     if (doc.contract) createContract(state, doc.contract);
     if (doc.effects) applyEffects(state, doc.effects);
@@ -288,7 +331,7 @@ export function takeLoan(state, bankId, amount, term) {
   if (!bank) return { ok: false, msg: T('Ese banco no existe.', "That bank doesn't exist.") };
   const q = quote(state, bank, amount, term);
   if (!q.available) return { ok: false, msg: tr(q.reason) };
-  const t = BANK_TYPES[bank.type];
+  const terms = bankTerms(bank);
   const loan = {
     id: `L${state.month}-${state.loans.length}-${bankId}`,
     bankId,
@@ -307,7 +350,7 @@ export function takeLoan(state, bankId, amount, term) {
     prepay: q.prepay,
     scandal: q.scandal,
     scandalized: false,
-    status: t.disburse === 'now' ? 'active' : 'pending',
+    status: terms.disburse === 'now' ? 'active' : 'pending',
     takenMonth: state.month,
   };
   state.loans.push(loan);
@@ -320,6 +363,33 @@ export function takeLoan(state, bankId, amount, term) {
     msg: T(`Crédito aprobado con ${bank.name}. El desembolso de ${money(q.net)} llega al cierre del mes.`, `Loan approved with ${bank.name}. The ${money(q.net)} disbursement arrives at month's end.`),
     loan,
   };
+}
+
+// Crédito "preferencial" del gerente sobornado: buena tasa, se salta el comité, la comisión se queda
+// en el bolsillo del gerente (se descuenta del desembolso)
+function favorLoan(state, doc) {
+  state.loans.push({
+    id: `L${state.month}-${state.loans.length}-favor${doc.folio}`,
+    bankId: `favor${doc.folio}`,
+    bankName: doc.bankName,
+    type: 'favor',
+    principal: doc.loan,
+    balance: doc.loan,
+    rateEA: doc.rate,
+    i: monthlyRate(doc.rate),
+    term: 36,
+    grace: 0,
+    system: 'frances',
+    monthsPaid: 0,
+    interestPaid: 0,
+    fee: doc.amount,
+    prepay: 0,
+    scandal: 0,
+    scandalized: false,
+    status: 'active',
+    takenMonth: state.month,
+  });
+  state.money += doc.loan - doc.amount;
 }
 
 export function prepayCost(loan) {

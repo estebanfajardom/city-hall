@@ -955,6 +955,52 @@ body.backdrop .corner-credit { display: none; }
 .np-box tr.total td { font-weight: bold; border-top: 2px solid #222; border-bottom: none; }
 .np-foot { text-align: right; margin-top: 1rem; }
 
+/* ---------- Gaceta Municipal (notas de versión) ---------- */
+.gazette { width: min(46rem, 100%); }
+.gz-edition { margin-top: 1.1rem; }
+.gz-edition.older { border-top: 2px solid #222; padding-top: .6rem; opacity: .85; }
+.gz-title { font: 700 1.6rem/1.15 var(--serif); text-align: center; margin: .3rem 0 .2rem; text-transform: uppercase; }
+.gz-title span { display: inline-block; font: 700 .72rem var(--sans); letter-spacing: .1em; vertical-align: middle; border: 1px solid #222; padding: .1rem .35rem; margin-right: .3rem; transform: translateY(-.2rem); }
+.gz-edition.older .gz-title { font-size: 1.15rem; }
+.gz-lead { text-align: center; font-style: italic; margin: 0 0 .8rem; }
+.gz-items { list-style: none; margin: 0; padding: 0; columns: 2 18rem; column-gap: 1.6rem; column-rule: 1px solid #b8a47c; }
+.gz-items li { display: flex; gap: .6rem; break-inside: avoid; margin-bottom: .8rem; }
+.gz-icon { font-size: 1.35rem; line-height: 1.2; }
+.gz-items b { display: block; font: 700 .95rem var(--serif); }
+.gz-items p { margin: .15rem 0 0; font-size: .88rem; line-height: 1.4; }
+.gz-foot { text-align: center; }
+.gz-foot .title-actions { align-items: center; }
+.gz-save { text-align: left; border: 1px dashed #8a7556; background: rgba(255, 255, 255, .35); padding: .6rem .8rem; margin: 0 0 .4rem; }
+.gz-save p { margin: .25rem 0 0; font-size: .86rem; }
+.gz-confirm { margin: 0 0 .3rem; }
+.btn-sign.danger { background: linear-gradient(#b33a2c, #7d1e15); }
+
+/* ---------- Ofertas de crédito y plan de salvamento (v0.4) ---------- */
+.offer-hero { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; margin: .6rem 0 .9rem; padding: .7rem .6rem; border: 2px solid #1d3049; background: rgba(29, 48, 73, .06); text-align: center; }
+.offer-hero small { display: block; font: 700 .62rem var(--sans); text-transform: uppercase; letter-spacing: .1em; color: #1d3049; }
+.offer-hero b { display: block; font: 700 1.15rem var(--sans); color: #1d3049; }
+.fine-print { margin-top: 1rem; padding-top: .4rem; border-top: 1px solid #9a8c70; font-family: var(--sans); color: #4b4238; }
+.fine-print h5 { margin: 0 0 .25rem; font: 700 .6rem var(--sans); text-transform: uppercase; letter-spacing: .1em; }
+.fine-print ol { margin: 0; padding-left: 1.1rem; font-size: .6rem; line-height: 1.35; }
+.fine-print li { margin-bottom: .12rem; }
+ol.conditions { padding-left: 1.2rem; }
+ol.conditions li { margin-bottom: .35rem; }
+.badge.promo { background: linear-gradient(#bfe0b0, #6fa35a); color: #14310e; }
+.contracts-card li.bad span:first-child { color: var(--red-ink); font-weight: 700; }
+
+/* ---------- Corrupción (v0.5) ---------- */
+.ct-plain { background: #e9e6df; }
+.ct-plain .ct-body { background: #f7f5f0 var(--fibers); }
+.ct-plain .ct-flap { background: linear-gradient(180deg, #f1eee7, #e2ded4); }
+.ct-conf { position: absolute; left: 6%; bottom: 10%; font: 700 1em var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--red-ink); border: .15em solid var(--red-ink); padding: .15em .4em; transform: rotate(-4deg); opacity: .85; }
+.doc.bribe { --paper: #f7f5f0; }
+.confidential { display: inline-block; margin: 0 0 .9rem; font: 700 .72rem var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--red-ink); border: 2px solid var(--red-ink); padding: .15rem .5rem; transform: rotate(-2deg); }
+.bribe-note { line-height: 1.55; }
+.style-hand .bribe-note { font: 1.35rem/1.35 var(--hand); color: #1d2d55; }
+.bribe-sign { text-align: right; font-style: italic; margin: .6rem 0 1rem; }
+.style-hand .bribe-sign { font: 1.3rem var(--hand); color: #1d2d55; }
+.meter.honor i { background: linear-gradient(90deg, #6b1a14, var(--red-ink) 30%, #c8a03a 55%, var(--green-ink) 85%); background-size: 6.5rem 100%; }
+
 /* ---------- Oficina de Crédito Público ---------- */
 .bank-wrap { width: min(72rem, 100%); }
 .bank {
@@ -1074,6 +1120,8 @@ body.backdrop .corner-credit { display: none; }
 #practice-flag b { font: 700 .95rem var(--serif); letter-spacing: .2em; text-transform: uppercase; margin-right: .5rem; }
 #practice-flag.hidden { display: none; }
 @media (max-width: 900px) {
+  .offer-hero { grid-template-columns: 1fr 1fr; }
+  .gz-items { columns: 1; }
   #practice-flag { top: .4rem; padding: .2rem .7rem; font-size: .66rem; width: max-content; max-width: 86vw; }
   #practice-flag b { display: block; margin: 0; font-size: .85rem; }
 }

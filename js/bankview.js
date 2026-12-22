@@ -38,6 +38,17 @@ function offerCard(q, badges, confirmId) {
   const warn = [];
   if (q.partial) warn.push(T(`Solo le aprueba ${money(q.approved)} de los ${money(q.requested)} que pidió.`, `It only approves ${money(q.approved)} of the ${money(q.requested)} you asked for.`));
   if (q.surcharge) warn.push(T(`Recargo de ${q.surcharge} puntos porque el crédito deja el semáforo en amarillo.`, `${q.surcharge}-point surcharge because the loan turns the traffic light yellow.`));
+  if (q.concentration) {
+    warn.push(
+      T(
+        `Ya le debe ${money(q.owed)} a este banco (presta hasta ${money(q.limit)} en total): cobra 1 punto más por concentración.`,
+        `You already owe this bank ${money(q.owed)} (it lends up to ${money(q.limit)} in total): it charges 1 extra point for concentration.`,
+      ),
+    );
+  }
+  if (q.mood?.kind === 'tight') {
+    warn.push(T(`Endureció sus condiciones: +${q.mood.delta.toFixed(1)} puntos por ${q.mood.months} mes(es) más.`, `It tightened its terms: +${q.mood.delta.toFixed(1)} points for ${q.mood.months} more month(s).`));
+  }
   if (q.cappedByUsury) warn.push(T('La tasa quedó topada justo debajo de la usura.', 'The rate was capped just below the usury limit.'));
   if (q.scandal) warn.push(T('Riesgo de escándalo de prensa mientras el crédito esté vivo.', 'Risk of a press scandal while the loan is outstanding.'));
   if (q.lightAfter !== 'verde' && !q.surcharge) {
@@ -55,7 +66,9 @@ function offerCard(q, badges, confirmId) {
   const confirming = confirmId === q.bank.id;
   return `<article class="offer ${badges.length ? 'featured' : ''}" data-bank="${q.bank.id}">
     <header><b>${esc(q.bank.name)}</b><small>${tr(q.type.kind)}</small>
-      <div class="badges">${badges.map((b) => `<span class="badge">${b}</span>`).join('')}</div></header>
+      <div class="badges">${badges.map((b) => `<span class="badge">${b}</span>`).join('')}${
+        q.mood?.kind === 'promo' ? `<span class="badge promo">${T(`Campaña: ${q.mood.delta.toFixed(1)} pts · ${q.mood.months} m`, `Campaign: ${q.mood.delta.toFixed(1)} pts · ${q.mood.months} mo`)}</span>` : ''
+      }</div></header>
     <dl>
       <dt>${T('Monto aprobado', 'Approved amount')}</dt><dd><b>${money(q.approved)}</b></dd>
       <dt>${T('Tasa', 'Rate')}</dt><dd><b>${q.rateEA.toFixed(2)}% ${T('E.A.', 'APR')}</b> <small>(${q.rateMV.toFixed(2)}% ${T('mes vencido', 'monthly')})</small></dd>
@@ -82,8 +95,16 @@ function offerCard(q, badges, confirmId) {
 
 function loansHTML(state) {
   if (!state.loans.length) return `<p class="muted">${T('El municipio no tiene créditos vigentes.', 'The town has no outstanding loans.')}</p>`;
-  const status = (l) =>
-    l.status === 'pending' ? T('Desembolso al cierre', "Disbursed at month's end") : l.monthsPaid < l.grace ? T('En gracia', 'In grace period') : T('Al día', 'Up to date');
+  const status = (l) => {
+    if (l.status === 'pending') return l.waits > 1 ? T('Desembolso «en verificación»', 'Disbursement "under review"') : T('Desembolso al cierre', "Disbursed at month's end");
+    const notes = [];
+    if (l.balloon) notes.push(T(`cuota globo en el mes ${l.term}`, `balloon payment at month ${l.term}`));
+    else if (l.monthsPaid < l.grace) notes.push(T('en gracia', 'in grace period'));
+    if (l.stepUp) notes.push(T(`tasa promocional hasta la cuota ${l.stepUp.after}`, `promo rate until payment ${l.stepUp.after}`));
+    if (l.accel) notes.push(T('cláusula aceleratoria', 'acceleration clause'));
+    const text = notes.length ? notes.join(' · ') : T('al día', 'up to date');
+    return text[0].toUpperCase() + text.slice(1);
+  };
   return `<table class="loans"><thead><tr><th>${T('Banco', 'Bank')}</th><th>${T('Saldo', 'Balance')}</th><th>${T('Tasa', 'Rate')}</th><th>${T('Cuotas', 'Payments')}</th><th>${T('Estado', 'Status')}</th><th></th></tr></thead><tbody>
     ${state.loans
       .map(

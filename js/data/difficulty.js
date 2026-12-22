@@ -13,6 +13,8 @@
 //   electionTarget  aprobación mínima para ganar las elecciones
 //   bankruptcy      saldo de tesorería que dispara la intervención
 //   revocation      aprobación que dispara la revocatoria
+//   corruption      multiplicador de los puntos de corrupción de cada sobre (v0.5; se lee de aquí,
+//                   no de state.rules). Pedido del dueño: en lo fácil la corrupción pesa más.
 //   label, desc     { es, en }: léalos con tr() de i18n.js
 export const DIFFICULTIES = {
   facil: {
@@ -35,6 +37,7 @@ export const DIFFICULTIES = {
     electionTarget: 45,
     bankruptcy: -90000,
     revocation: 10,
+    corruption: 1.3,
   },
   normal: {
     label: { es: 'Normal', en: 'Normal' },
@@ -56,6 +59,7 @@ export const DIFFICULTIES = {
     electionTarget: 50,
     bankruptcy: -60000,
     revocation: 12,
+    corruption: 1,
   },
   dificil: {
     label: { es: 'Difícil', en: 'Hard' },
@@ -77,6 +81,7 @@ export const DIFFICULTIES = {
     electionTarget: 52,
     bankruptcy: -40000,
     revocation: 15,
+    corruption: 0.9,
   },
   pesadilla: {
     label: { es: 'Pesadilla', en: 'Nightmare' },
@@ -98,12 +103,15 @@ export const DIFFICULTIES = {
     electionTarget: 54,
     bankruptcy: -25000,
     revocation: 18,
+    corruption: 0.85,
   },
 };
 
+// corruption: multiplicador de los puntos de corrupción (en partidas cortas cada sobre pesa más, para
+// que la justicia alcance a llegar antes del final).
 export const DURATIONS = [
-  { months: 12, label: { es: '1 año', en: '1 year' }, desc: { es: 'Partida corta', en: 'Short game' } },
-  { months: 24, label: { es: '2 años', en: '2 years' }, desc: { es: 'Recomendada', en: 'Recommended' } },
-  { months: 36, label: { es: '3 años', en: '3 years' }, desc: { es: 'Partida larga', en: 'Long game' } },
-  { months: 48, label: { es: '4 años', en: '4 years' }, desc: { es: 'Periodo constitucional completo', en: 'Full constitutional term' } },
+  { months: 12, label: { es: '1 año', en: '1 year' }, desc: { es: 'Partida corta', en: 'Short game' }, corruption: 1.4 },
+  { months: 24, label: { es: '2 años', en: '2 years' }, desc: { es: 'Recomendada', en: 'Recommended' }, corruption: 1 },
+  { months: 36, label: { es: '3 años', en: '3 years' }, desc: { es: 'Partida larga', en: 'Long game' }, corruption: 0.9 },
+  { months: 48, label: { es: '4 años', en: '4 years' }, desc: { es: 'Periodo constitucional completo', en: 'Full constitutional term' }, corruption: 0.85 },
 ];

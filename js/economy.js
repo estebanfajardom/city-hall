@@ -5,9 +5,10 @@
 import { BUILDINGS } from './data/buildings.js';
 import { TRADE_KINDS } from './data/cities.js';
 import { tileAt, sectorName } from './map.js';
-import { loanStep } from './finance.js';
+import { loanStep, monthlyRate } from './finance.js';
 import { money } from './format.js';
 import { tr, bi, pick } from './i18n.js';
+import { corruptionMonth, corruptionEnding, lateJustice, rumorPenalty } from './corruption.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -178,10 +179,27 @@ export function simulateMonth(state, rng) {
   // 2. Balance del mes (incluye la cuota de los créditos activos)
   const bal = computeBalance(state);
 
-  // 3. Créditos: pagar cuotas, desembolsar los pendientes, escándalos
+  // 3. Créditos: pagar cuotas, desembolsar los pendientes, escándalos y trampas de la letra pequeña
   let disbursed = 0;
+  const usury = Math.round(1.5 * (state.ibr + 8) * 10) / 10; // = usuryRate (banking.js)
   for (const loan of state.loans) {
     if (loan.status === 'pending') {
+      // "Desembolso sujeto a verificación": hay créditos que tardan más de un cierre
+      if (loan.waits > 1) {
+        loan.waits -= 1;
+        push(
+          'bad',
+          null,
+          (l) =>
+            pick(
+              l,
+              `${loan.bankName} sigue «verificando» el desembolso de su crédito. El dinero todavía no llega.`,
+              `${loan.bankName} is still "reviewing" your loan disbursement. The money hasn't arrived yet.`,
+            ),
+          2,
+        );
+        continue;
+      }
       loan.status = 'active';
       const net = loan.principal - loan.fee;
       disbursed += net;
@@ -192,6 +210,39 @@ export function simulateMonth(state, rng) {
     loan.balance = Math.max(0, loan.balance - capital);
     loan.interestPaid += interest;
     loan.monthsPaid += 1;
+    // Tasa promocional que se acaba: desde ahora IBR + muchos puntos
+    if (loan.stepUp && loan.monthsPaid >= loan.stepUp.after && loan.balance >= 1) {
+      const old = loan.rateEA;
+      loan.rateEA = Math.round(Math.min(state.ibr + loan.stepUp.jump, usury - 0.1) * 100) / 100;
+      loan.i = monthlyRate(loan.rateEA);
+      loan.stepUp = null;
+      push(
+        'bad',
+        (l) => pick(l, `Se disparó la tasa del crédito con ${loan.bankName}`, `The rate on the ${loan.bankName} loan shot up`),
+        (l) =>
+          pick(
+            l,
+            `Terminó la tasa promocional: el crédito con ${loan.bankName} pasa de ${old.toFixed(1)}% a ${loan.rateEA.toFixed(1)}% E.A., tal como decía la letra pequeña.`,
+            `The promotional rate is over: the ${loan.bankName} loan goes from ${old.toFixed(1)}% to ${loan.rateEA.toFixed(1)}% APR, just as the fine print said.`,
+          ),
+        4,
+      );
+    }
+    // Cuota globo: avisar un mes antes de que llegue la cuota con todo el capital
+    if (loan.balloon && loan.monthsPaid === loan.term - 1 && loan.balance >= 1) {
+      const due = Math.round(loan.balance * (1 + loan.i));
+      push(
+        'bad',
+        (l) => pick(l, `Se viene la cuota globo de ${loan.bankName}`, `The ${loan.bankName} balloon payment is coming`),
+        (l) =>
+          pick(
+            l,
+            `El próximo cierre vence la última cuota del crédito con ${loan.bankName}: ${money(due, l)}, todo el capital de una vez.`,
+            `At the next close the final payment on the ${loan.bankName} loan is due: ${money(due, l)}, the whole principal at once.`,
+          ),
+        4,
+      );
+    }
     if (loan.scandal && !loan.scandalized && rng.chance(loan.scandal)) {
       loan.scandalized = true;
       state.approval = clamp(state.approval - 5, 0, 100);
@@ -235,12 +286,34 @@ export function simulateMonth(state, rng) {
   }
   state.money += bal.net - repairs + disbursed;
 
+  // Cláusula aceleratoria: si la caja cierra en rojo, el acreedor cobra todo el saldo de una vez
+  let accelerated = 0;
+  for (const loan of state.loans.filter((l) => l.accel && l.status === 'active')) {
+    if (state.money >= 0) break;
+    const due = Math.round(loan.balance);
+    accelerated += due;
+    state.money -= due;
+    state.approval = clamp(state.approval - 2, 0, 100);
+    state.loans = state.loans.filter((l) => l !== loan);
+    push(
+      'bad',
+      (l) => pick(l, `${loan.bankName} cobra todo el crédito de una vez`, `${loan.bankName} calls in the whole loan`),
+      (l) =>
+        pick(
+          l,
+          `La caja cerró el mes en rojo y ${loan.bankName} hizo valer la cláusula aceleratoria: exige ya los ${money(due, l)} que se le deben.`,
+          `The treasury closed the month in the red and ${loan.bankName} invoked the acceleration clause: it demands the ${money(due, l)} owed, right now.`,
+        ),
+      6,
+    );
+  }
+
   // 5. Contaminación, aprobación y población se acercan poco a poco a su objetivo
   const pTarget = clamp(bal.pollutionSrc + bal.wasteOverflow * 0.6, 0, 100);
   state.pollution = clamp(state.pollution + (pTarget - state.pollution) * 0.35, 0, 100);
 
   const aTarget = clamp(
-    50 + bal.approvalSrc - Math.max(0, state.pollution - 15) * 0.6 - bal.blackout * 60 - bal.overflowRatio * 40 - (state.taxRate - 1) * 40,
+    50 + bal.approvalSrc - Math.max(0, state.pollution - 15) * 0.6 - bal.blackout * 60 - bal.overflowRatio * 40 - (state.taxRate - 1) * 40 - rumorPenalty(state),
     0,
     100,
   );
@@ -333,6 +406,35 @@ export function simulateMonth(state, rng) {
     );
   }
 
+  // 9. Mercado de crédito: de vez en cuando un banco lanza una campaña, se pone exigente o suspende
+  // los créditos a municipios. Al que va ganando le tocan más bancos exigentes; al que va perdiendo,
+  // más campañas (Mario Kart, pedido del dueño).
+  marketMoves(state, rng, push);
+
+  // 10. Corrupción (v0.5): el medidor baja si no hubo sobres, investigaciones, multas
+  const { fine } = corruptionMonth(state, rng, { push, pick, money });
+  state.money -= fine;
+
+  // 11. Restricciones del plan de salvamento
+  if (state.restrictions) {
+    for (const k of ['freeze', 'noCredit']) {
+      if (state.restrictions[k] > 0) {
+        state.restrictions[k] -= 1;
+        if (state.restrictions[k] === 0) {
+          push(
+            'good',
+            null,
+            (l) =>
+              k === 'freeze'
+                ? pick(l, 'Se levanta el congelamiento de obras del plan de salvamento.', 'The bailout freeze on public works is lifted.')
+                : pick(l, 'Se levanta la prohibición de endeudarse del plan de salvamento.', 'The bailout borrowing ban is lifted.'),
+            2,
+          );
+        }
+      }
+    }
+  }
+
   if (state.pollution > 50) {
     push(
       'bad',
@@ -369,6 +471,8 @@ export function simulateMonth(state, rng) {
       [{ es: 'Otros compromisos', en: 'Other commitments' }, bal.modsMoney],
       [{ es: 'Servicio de la deuda', en: 'Debt service' }, -bal.debtService],
       [{ es: 'Desembolsos de crédito', en: 'Loan disbursements' }, disbursed],
+      [{ es: 'Cobro anticipado de créditos', en: 'Loans called in early' }, -accelerated],
+      [{ es: 'Multas de la Contraloría', en: 'Comptroller fines' }, -fine],
       [{ es: 'Reparaciones', en: 'Repairs' }, -repairs],
     ].filter(([, v]) => v !== 0),
     balance: bal,
@@ -376,12 +480,77 @@ export function simulateMonth(state, rng) {
 
   state.history.push({ month: state.month, ...report.after });
   state.month += 1;
-  state.status = checkEnd(state);
+  state.status = checkEnd(state, rng);
   return report;
 }
 
-export function checkEnd(state) {
+function marketMoves(state, rng, push) {
+  if (!state.banks) return;
+  for (const b of state.banks) {
+    if (!b.mood) continue;
+    b.mood.months -= 1;
+    if (b.mood.months <= 0) b.mood = null;
+  }
+  if (!rng.chance(0.3)) return;
+  const free = state.banks.filter((b) => !b.mood && b.type !== 'financiera');
+  if (!free.length) return;
+  const bank = rng.pick(free);
+  const target = state.rules.electionTarget;
+  const good = state.approval >= target && state.money > 60000;
+  const bad = state.money < 0 || state.approval < target - 15;
+  const kind = rng.weighted([
+    ['promo', good ? 1 : bad ? 3 : 2],
+    ['tight', good ? 3 : bad ? 1 : 2],
+    ['closed', 1],
+  ]);
+  if (kind === 'promo') {
+    const d = Math.round(rng.range(1, 2.5) * 10) / 10;
+    bank.mood = { kind, delta: -d, months: 3 };
+    push(
+      'good',
+      null,
+      (l) =>
+        pick(
+          l,
+          `${bank.name} lanza una campaña para municipios: baja su tasa ${d.toFixed(1)} puntos durante 3 meses.`,
+          `${bank.name} launches a campaign for towns: it cuts its rate by ${d.toFixed(1)} points for 3 months.`,
+        ),
+      2,
+    );
+  } else if (kind === 'tight') {
+    const d = Math.round(rng.range(1.5, 3) * 10) / 10;
+    bank.mood = { kind, delta: d, months: 3 };
+    push(
+      'neutral',
+      null,
+      (l) =>
+        pick(
+          l,
+          `${bank.name} endurece sus condiciones: sube su tasa ${d.toFixed(1)} puntos durante 3 meses.`,
+          `${bank.name} tightens its terms: it raises its rate by ${d.toFixed(1)} points for 3 months.`,
+        ),
+      2,
+    );
+  } else {
+    bank.mood = { kind, delta: 0, months: 2 };
+    push(
+      'neutral',
+      null,
+      (l) =>
+        pick(
+          l,
+          `${bank.name} suspende por dos meses los créditos a municipios mientras revisa su cartera.`,
+          `${bank.name} suspends lending to towns for two months while it reviews its portfolio.`,
+        ),
+      2,
+    );
+  }
+}
+
+export function checkEnd(state, rng = null) {
   const r = state.rules;
+  const justice = corruptionEnding(state);
+  if (justice) return justice;
   if (state.money < r.bankruptcy) {
     return {
       over: true,
@@ -409,6 +578,22 @@ export function checkEnd(state) {
   if (state.month > state.maxMonths) {
     const a = Math.round(state.approval);
     const city = state.cityName;
+    // Las pruebas que nadie encontró durante el periodo pueden aparecer después (v0.5)
+    if (lateJustice(state, rng)) {
+      return {
+        over: true,
+        win: false,
+        cause: 'prison_later',
+        title: { es: 'Tres años después…', en: 'Three years later…' },
+        text: bi((l) =>
+          pick(
+            l,
+            `Terminó su periodo con ${a}% de aprobación y ${a >= r.electionTarget ? 'su movimiento ganó las elecciones' : 'la oposición se quedó con la alcaldía'}. Pero el expediente seguía ahí: tres años después, la Fiscalía lo capturó por los sobres que recibió en el Despacho.`,
+            `You finished your term with ${a}% approval and ${a >= r.electionTarget ? 'your movement won the election' : 'the opposition took City Hall'}. But the case file was still there: three years later, prosecutors arrested you over the envelopes you took in the Office.`,
+          ),
+        ),
+      };
+    }
     return a >= r.electionTarget
       ? {
           over: true,

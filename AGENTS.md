@@ -81,7 +81,10 @@ js/game.js             Reglas: newGame, startMonth, takeNext, canApprove, reloca
                        takeLoan, prepayLoan
 js/economy.js          computeBalance, simulateMonth, applyEffects, checkEnd, TUNING
 js/documents.js        Documentos del mes, su presentación (dress) y respuestas a contraofertas
-js/banking.js          Bancos de la partida, semáforo de endeudamiento, cotizaciones
+js/banking.js          Bancos de la partida (condiciones sorteadas), semáforo, tope por banco, cotizaciones
+js/offers.js           Ofertas de crédito que llegan solas (letra pequeña con trampas) y plan de salvamento
+js/pressure.js         pressure(state) 0–1: qué tan mal va la partida (música y mercado de crédito)
+js/corruption.js       Sobres (sobornos), medidor de integridad, expediente, investigaciones y sus finales
 js/finance.js          Matemática financiera: tasa mensual, cuota francesa/alemana, tabla
 js/map.js              Generación procedural del plano (12×12) + dibujo en canvas + siteContext
 js/rng.js              RNG con semilla (mulberry32)
@@ -99,15 +102,19 @@ js/data/terrain.js     Tipos de terreno
 js/data/difficulty.js  DIFFICULTIES y DURATIONS
 js/data/banks.js       BANK_TYPES (productos de crédito) y TERM_OPTIONS
 js/data/names.js       Nombres aleatorios: personas, empresas, municipios, bancos, lemas; gameDate()
+js/data/changelog.js   Notas de cada versión para la Gaceta Municipal (más nueva primero)
 assets/fonts/          woff2 + licencias
 tests/simulacion.test.js     Partidas al azar + todo lo que se dibuja en es/en
-tests/partidas-viejas.test.js  Partidas reales de la v0.2 (tests/fixtures) cargadas y jugadas
+tests/partidas-viejas.test.js  Partidas reales de la v0.2 y la v0.3 (tests/fixtures) cargadas y jugadas
 tests/musica.test.js         Cambios de ánimo de la música
 tests/tutorial.test.js       El tutorial: igual para todos y con los documentos que enseñan
+tests/bancos.test.js         Mercado de crédito v0.4 (condiciones, trampas, salvamento, Gaceta) + bot
+tests/corrupcion.test.js     Corrupción v0.5 (sobres, medidor, entidades, finales, partidas viejas) + bot
+tests/bot.js                 Bot sensato compartido por los tests de bancos y corrupción (playBot)
 dev/musica.html        Banco de pruebas para escuchar la música (no enlazado desde el juego)
 ```
 
-Regla de capas: `game.js`, `economy.js`, `documents.js`, `banking.js`, `finance.js`, `rng.js`,
+Regla de capas: `game.js`, `economy.js`, `documents.js`, `banking.js`, `offers.js`, `pressure.js`, `corruption.js`, `finance.js`, `rng.js`,
 `format.js`, `i18n.js`, `js/data/*` y la generación de `map.js` **no tocan el DOM** (corren en Node). Las
 plantillas (`views.js`, `bankview.js`, `room.js`, `crest.js`) devuelven strings; el DOM solo se toca en
 `ui.js`, `drawMap`, `audio.js`, `music.js`, `sfx.js`.
@@ -132,11 +139,23 @@ music { seed }                  tonalidad y patrones de la música
 staff { secretary }             la secretaria que firma la carta de bienvenida
 neighbors { puerto|sierra|valle: { id, archetype, name, mayor, crest } }
 contractors[6]                  { name, rep, logo, honesty } — honesty oculta (0,15–1)
-banks[6]                        { id, type, name, spread, cap, capIncome }
+banks[6]                        { id, type, name, spread, cap, capIncome, disburse?, grace?, fee?, prepay?,
+                                  minApproval?, mood? } (desde v0.4 se sortean las condiciones; si faltan,
+                                  bankTerms() usa las de siempre. mood = { kind promo|tight|closed, delta,
+                                  months }: campaña, condiciones endurecidas o créditos suspendidos)
 ibr                             tasa de referencia (% E.A.), camina al azar cada mes (6–14)
 loans[]                         { id, bankId, bankName, type, principal, balance, rateEA, i, term, grace,
                                   system, monthsPaid, interestPaid, fee, prepay, scandal, scandalized,
-                                  status 'active'|'pending', takenMonth }
+                                  status 'active'|'pending', takenMonth, waits?, stepUp?, accel?, balloon? }
+                                  type también puede ser 'oferta' (llegó al escritorio), 'rescate' o
+                                  'favor' (el banquero del sobre; fee = lo que se le devolvió por debajo)
+restrictions { freeze, noCredit }  meses que faltan de las condiciones del plan de salvamento (v0.4)
+rescues, rescueCooldown           planes de salvamento firmados (máx. 2) y meses antes de volver a ofrecerlo
+corruption                        medidor 0–100 (v0.5); baja 1 por mes limpio después del primero
+dossier[]                         { month, kind, weight, amount, found, closed }: cada sobre aceptado
+investigation { entity, monthsLeft, opened } | null   contraloria | procuraduria | fiscalia
+cleanMonths, refusedBribes        meses sin aceptar sobres y sobres rechazados
+sanction                          'removal' | 'prison' cuando una investigación termina mal (fin de partida)
 buildings[], pending[], contracts[], modifiers[], relations{}
 inbox[], desk, outbox, mail[], folio, recentPolicies[], history[], lastReport, status
 tutorial { step } | null
@@ -202,6 +221,10 @@ Por mes: 2 licencias + 1 convenio + 1 decreto/petición (o licencia), +1 desde e
 - `policy`: internos (memorando de una secretaría, carpeta) o externos (sindicato, concejo...), y
   **peticiones** de juntas de acción comunal de barrios/veredas: escritas a mano, con firmas.
 - `letter`: solo se archiva; puede traer contrato o efectos.
+- `loanoffer` (v0.4): oferta de crédito de una entidad (`OFFER_LENDERS`) que llega sola; ver "Créditos".
+- `rescue` (v0.4): plan de salvamento del Ministerio de Hacienda; ver "Créditos".
+- `bribe` (v0.5): sobre sin remitente ni radicado (`container: 'plain'`, sello "Personal y
+  confidencial", firma "Un amigo"); ver "Corrupción".
 
 Cada documento lleva su **presentación** (sorteada en `dress()`): `container` (manila | envelope |
 folder | small), `style` (typed | print | hand), `letterhead` (contractor | classic | calligraphic |
@@ -233,6 +256,87 @@ sobrecito escrito a mano con estampilla. Sellos violeta de "radicado" en lo que 
 - Las cuotas (`debtService`) se restan en el balance mensual. Se puede prepagar (saldo + penalidad).
 - Teléfono en la pared (o botón 🏦 / la tarjeta "Deuda") abre la Oficina de Crédito Público.
 
+**Mercado de crédito v0.4 ("Temporada de bancos")** — pedido del dueño: que no haya siempre un banco
+obvio y que un préstamo malo hunda la partida y uno bueno la salve. Idea suya tipo Mario Kart (al que
+va ganando, préstamos malos; al que va perdiendo, buenos); se aterrizó a algo creíble:
+- **Condiciones sorteadas por partida** (`vary` en data/banks.js): desembolso, gracia, comisión,
+  prepago y aprobación mínima. Se sortean con un Rng aparte (`seed ^ 0x5eedba4c`) para no mover el
+  plano ni los documentos. Los rangos de margen se cruzan (el regional puede ser más caro que el
+  comercial). Las pitches ya no prometen condiciones (cambian), solo la identidad del banco.
+- **Tope por banco**: `cap`/`capIncome` es lo máximo que el banco le presta al municipio EN TOTAL
+  (`exposure`); si ya le debe, +1 punto por concentración.
+- **El mercado se mueve** (`marketMoves` en economy.js): 30% al mes, un banco (no la financiera) lanza
+  campaña (−1 a −2,5 pts, 3 meses), endurece (+1,5 a +3 pts, 3 meses) o suspende créditos (2 meses).
+  Al que va ganando le tocan más "endurece"; al que va perdiendo, más campañas.
+- **Ofertas que llegan solas** (`loanoffer`, offers.js): portada atractiva (monto, tasa, plazo, cuota)
+  y la verdad en las "Condiciones generales" (letra pequeña, orden de cláusulas propio de cada oferta).
+  Trampas: `variable` (tasa promocional que pasa a IBR + 11–16 pts), `balloon` (cuota globo: solo
+  intereses y el capital completo en la última; el periódico avisa un mes antes), `accel` (cláusula
+  aceleratoria: si la caja cierra en rojo, cobran todo el saldo), `fee` (comisión de 7–12%), `late`
+  (desembolso "en verificación" dos cierres), `prepay` (penalidad 15–20%). Algunas ofertas son honestas
+  (tasa normal, sin trampa): hay que leerlas, no rechazarlas todas. Según `pressure()`: si la partida va
+  bien llegan más (45%/mes) y casi todas con trampa (85%); si va mal llegan menos y la mitad son
+  honestas. Nunca en el mes 1 ni en el último.
+- **Plan de salvamento** (`rescue`): Ministerio de Hacienda · Dirección de Apoyo Fiscal, crédito del
+  "Fondo Nacional de Salvamento Municipal" a IBR − 2 (mín. 3%), 48 meses, 6 de gracia, desembolso
+  inmediato. Aparece solo con la caja de verdad en problemas (en rojo, o < $20.000 perdiendo cada mes,
+  o semáforo rojo) y presión alta (`RESCUE[dificultad].at`). Trae 1–3 condiciones según la dificultad:
+  congelar obras (no se aprueban licencias), austeridad (−$1.500/mes de gasto pero −6 de aprobación por 6
+  meses), subir impuestos 15% o prohibir créditos 12 meses; y −4 de aprobación al firmar. Máximo 2 por
+  partida; si se rechaza, no vuelve en 4 meses. Las restricciones se ven en la tarjeta de convenios.
+- Medido (tests/bancos.test.js, bot sensato, Normal, 24 meses, 300 partidas): no firmar ofertas
+  ≈35% gana/8% quiebra; leer y firmar solo las honestas ≈32%/9%; **firmar todo sin leer ≈23%/39%**;
+  rechazar el salvamento ≈31%/33% (salva de la quiebra pero cuesta aprobación). ~4 ofertas por partida.
+  Comparado con la v0.3, el bot que se endeuda pasó de quebrar 99% a 8%.
+
+### Corrupción (corruption.js) — v0.5
+Idea del dueño: medidor tipo honor de Red Dead Redemption 2; la corrupción tiene pros y contras y
+cualquier tipo se puede castigar. Desde el mes 2 llega a veces (20%/mes) un sobre (`bribe`):
+- Tipos (`BRIBES`, corrupción que suma · peso como prueba): `kickback` efectivo de un contratista
+  (12·2), `council` votos del Concejo (10·2), `press` tapar una mala noticia (8·1, solo si hubo mala
+  noticia), `banker` crédito "por debajo de la mesa" (12·2, si el semáforo no está en verde o hay veto
+  de crédito; crea un préstamo `favor`), `audit` callar una investigación abierta (15·4; 25% es una
+  trampa de la Fiscalía: aceptarla abre investigación con la prueba ya hallada, rechazarla la cierra).
+- Aprobar = aceptar (necesita caja para lo que haya que pagar), rechazar = devolverlo. Cada sobre
+  aceptado entra al **expediente** (`dossier`) aunque nadie lo sepa todavía.
+- Contras del medidor: crédito más caro (`ratePremium` = corrupción/20 puntos; Findeter no le presta
+  desde 50), obras que rinden menos (`qualityFactor` 1 − c/250 sobre lo mensual), contratistas que
+  mienten más (`liarFactor`), rumores que bajan la aprobación desde 40. Quien rechaza sobres y está
+  limpio (<10, expediente vacío) es "intachable": −0,5 puntos de tasa y contratistas menos mentirosos.
+- Justicia: cada mes puede abrirse una investigación (probabilidad según medidor y pruebas sin
+  hallar); la entidad depende del peso total (≥8 o un `audit` → Fiscalía, ≥4 → Procuraduría, si no
+  Contraloría). Dura 3 meses, cada mes halla cada prueba al 35%. Al cerrar: pruebas < 2 → archivada;
+  Contraloría multa; Procuraduría destituye (peso ≥6) o castiga aprobación; Fiscalía manda a la
+  cárcel (peso ≥7) o castiga aprobación. Al terminar el periodo, lo que quedó sin hallar puede salir
+  después (`lateJustice`, final "Tres años después…"). Causas nuevas: `removal`, `prison`,
+  `prison_later`.
+- **Escala por partida** (`corruptionScale` = `DIFFICULTIES[d].corruption` × `DURATIONS[m].corruption`,
+  pedido del dueño para equilibrar duraciones y dificultades): en partidas cortas y fáciles cada sobre
+  pesa más; en las largas y difíciles, un poco menos (Tranquilo 1,3 · Normal 1 · Difícil 0,9 · Pesadilla
+  0,85; 1 año 1,4 · 2 años 1 · 3 años 0,9 · 4 años 0,85). Multiplica los puntos del sobre
+  (`bribePoints`, la nota de la secretaria dice cuántos), la probabilidad de que se abra una
+  investigación, la rapidez con que se hallan pruebas (0,35 × escala, entre 0,3 y 0,55) y la justicia
+  tardía.
+- **Cárcel a mitad de partida también en las cortas** (pedido del dueño): con el medidor ≥60 investiga
+  la Fiscalía aunque haya pocas pruebas; con ≥75 ("Corrupto") la investigación se abre más fácil y
+  bastan pruebas de peso 4 para la cárcel (si no, 7). La Fiscalía **no espera el plazo**: apenas tiene
+  pruebas suficientes llega con la orden de captura. En partidas de 1 año llegan más sobres (30%/mes) y
+  la investigación dura 2 meses.
+- Medido (bot, 300 partidas; limpio gana / acepta todos gana · cárcel a mitad · cárcel después):
+  Tranquilo·1 año 85% / 23% · 48% · 19% (capturas entre el mes 5 y el 12, casi todas del 9 en adelante:
+  hay que acumular sobres); Normal·1 año 62% / 16% · 34% · 30%; Normal·2 años 49% / 10% · 52% · 20%;
+  Difícil·3 años 25% / 4% · 66%; Pesadilla·4 años 11% / 0% · 55%.
+- Destitución (Procuraduría) vs. cárcel (Fiscalía): las dos terminan la partida en ese mismo cierre de
+  mes (pantalla final, no hay meses de espera); la destitución es disciplinaria (lo sacan del cargo y lo
+  inhabilitan), la cárcel es penal (orden de captura). La "suspensión temporal" de la Procuraduría con
+  pocas pruebas es solo una noticia y −8 de aprobación: la partida sigue normal.
+- En la libreta: tarjeta "Integridad" (Intachable / Respetable / Cuestionada / Sospechosa /
+  Corrupta) con medidor y "Investiga la Fiscalía" si hay investigación; el final la resume.
+- Medido (tests/corrupcion.test.js, bot sensato, Normal, 24 meses, 300 partidas): rechazar todos
+  ≈49% gana/0% justicia; aceptar solo el efectivo de contratistas ≈39%/21%; aceptar todos ≈7%/79%
+  (cárcel a mitad 55%, cárcel después 19%). ~5 sobres por partida. El bot al azar ahora gana menos (acepta
+  sobres): Tranquilo ~9%, Normal ~3%.
+
 ### Economía mensual (economy.js → simulateMonth)
 Orden: obras → balance → créditos (desembolsos pendientes, cuotas, escándalos) → crecientes →
 dinero → contaminación → aprobación → población → vertedero → convenios/modificadores → relaciones →
@@ -250,7 +354,7 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   documento desplegándose. Al sellar: marca de tinta y el papel vuela a la bandeja de salida.
   Todas las animaciones usan `play()` con tope de tiempo (nunca bloquean si el navegador las pausa)
   y se saltan con "Reducir animaciones" o `prefers-reduced-motion`.
-- Música: `stress(state)` 0–1 (aprobación bajo la meta, caja, apagones, basura, contaminación,
+- Música: `pressure(state)` (pressure.js) 0–1 (aprobación bajo la meta, caja, apagones, basura, contaminación,
   semáforo, recta final) → `music.setStress`. La caja en rojo pesa más entre más cerca esté de la
   quiebra (`rules.bankruptcy`). Cuatro ánimos: tranquilo, inquieto, tenso (≥0,62) y crisis (≥0,85).
   **Entre peor, más rápido** (pedido del dueño, "como Mario cuando se acaba el tiempo"): el tempo sube
@@ -266,7 +370,9 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
 - Ventanas (inicio, opciones, banco, periódico, final): `openModal` reemplaza `#modal` por un elemento nuevo cada vez, para que no se acumulen manejadores de eventos entre ventanas (bug v0.3: abrir Opciones desde el inicio y luego "Volver al despacho" en partida vaciaba el despacho).
 - Celular (≤900 px): una columna, barra inferior con bandeja, botones y sellos; los sellos y el
   cierre de mes se muestran solo cuando sirven; el plano se abre como hoja encima (🗺).
-- Recorrido guiado (tutorial.js): 13 pasos; ilumina cada parte (libreta, plano, bandeja, escritorio,
+- Recorrido guiado (tutorial.js): 18 pasos (v0.4: + "Decida", "Una carta del banco" y "Lea la letra
+  pequeña", que ilumina la cláusula de la tasa promocional; `reveal` la desplaza a la vista; v0.5: +
+  "Un sobre sin remitente" y "Dinero fácil", que ilumina la tarjeta de Integridad); ilumina cada parte (libreta, plano, bandeja, escritorio,
   sellos, salida, estudio de suelos, negociar, teléfono, opciones, cierre) con una nota firmada por la
   secretaria. Los pasos de acción esperan a que el jugador tome un sobre o selle; los que no aplican
   se saltan (p. ej. "Negociar" si el documento no es licencia/convenio). Se ofrece al crear partida
@@ -277,7 +383,9 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   mundo**: `G.tutorialGame()` = `newGame` con semilla fija (`TUTORIAL` en game.js: "Villa del
   Ensayo", Normal; solo toma el trato y la duración del jugador) y la bandeja ordenada: carta →
   licencia con estudio de suelos mentiroso (parque eólico que dice vega fértil y es bosque) →
-  convenio → licencia honesta → petición. `tests/tutorial.test.js` vigila que siga así; si la
+  oferta de crédito con trampa (tasa promocional que se dispara) → sobre de un contratista →
+  convenio → licencia honesta →
+  petición. `tests/tutorial.test.js` vigila que siga así; si la
   generación cambia y falla, buscar otra semilla que cumpla. En `ui.js`, mientras hay recorrido,
   `state` es la de práctica y la partida real espera en `real`; `persist()` guarda siempre la real
   (solo le copia el paso del recorrido). Cerrar el mes está bloqueado. Al terminar o saltar,
@@ -291,7 +399,17 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   no "plata"; "resulta caro", no "sale caro"). Las peticiones escritas a mano por los vecinos sí
   pueden sonar populares (son ellos hablando).
 - La pantalla de inicio explica el guardado: la partida se guarda sola en `localStorage` de ESE navegador y dispositivo (no pasa a otro navegador/equipo, ni sobrevive al modo incógnito o a borrar datos), y empezar una nueva reemplaza la guardada. El dueño no sabía que había autoguardado: mantener ese aviso claro.
-- Esquina inferior izquierda (escritorio, no en celular): `v0.3.0 · Creado por Esteban Fajardo`; la
+- **Gaceta Municipal (notas de versión, v0.4)**: ventana con estilo de periódico dentro del juego
+  (`gazetteHTML`, datos en `js/data/changelog.js`). Al abrir el juego, si hay versión nueva y el
+  jugador ya jugaba antes (tiene partida guardada, hizo el tutorial o ya vio una Gaceta), se muestran
+  las entradas más nuevas que `settings.seenVersion` (null = venía de la v0.3). Si tiene partida
+  guardada: "Continuar en X" o "Empezar una gestión nueva" (pide confirmación antes de borrar). Quien
+  llega por primera vez no la ve. También en Opciones → "Novedades". **Al publicar una versión:
+  agregar su entrada arriba en changelog.js** (el test exige que la primera sea la de `VERSION`).
+  Pedido del dueño: que una actualización nunca le borre la partida a nadie; no se puede seguir
+  jugando la versión vieja (Vercel sirve solo la última), pero la partida vieja sí sigue.
+  La entrada de la 0.4.0 se llama "Dinero fácil" y trae bancos y corrupción juntos.
+- Esquina inferior izquierda (escritorio, no en celular): `v0.4.0 · Creado por Esteban Fajardo`; la
   misma línea aparece al pie de la pantalla de inicio, de Opciones y del final.
 
 ### Idiomas (i18n.js) — v0.3
@@ -321,7 +439,8 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   cada documento, sobre, banco, periódico y final **en los dos idiomas** (~12.000 pantallas) y falla si
   aparece `undefined`, `[object Object]`, `NaN` o una palabra típica del español en la versión inglesa.
 - Bot sensato (24 meses, sin/con créditos): Tranquilo 79%/79%, Normal 37%/42%, Difícil 16%/19%,
-  Pesadilla 1%/3%. Al azar: Tranquilo ~30%, Normal ~1%, Difícil ~1–2%, Pesadilla 0%.
+  Pesadilla 1%/3% (medido en la v0.3). Al azar (v0.4/0.5, acepta sobres y firma ofertas): Tranquilo
+  ~9%, Normal ~3%, Difícil y Pesadilla 0%.
 - Una persona que negocie, reubique y lea a los contratistas debería ganar bastante más.
 
 ## 8. Cómo revisar la interfaz sin pedir pantallazos
@@ -380,6 +499,17 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
     para todos y aparte de la partida: nada de lo que se haga en él cuenta.
 26. Texto más formal: "dinero" en vez de "plata" y sin coloquialismos (salvo en las peticiones de los
     vecinos).
+27. (v0.4) Mercado de crédito vivo: condiciones de los bancos sorteadas por partida, tope por banco,
+    movimientos del mercado, ofertas con trampas en la letra pequeña y plan de salvamento con
+    condiciones. El "Mario Kart" del dueño se hizo creíble: al que va ganando lo persiguen ofertas
+    tramposas; al que va perdiendo lo rescata el Ministerio, pero con las manos amarradas.
+28. (v0.4) Gaceta Municipal con las novedades de cada versión, y pregunta de continuar o empezar de
+    cero al llegar una versión nueva.
+29. La v0.4 (bancos) y la v0.5 (corrupción: medidor tipo honor de RDR2, sobres, expediente,
+    Contraloría/Procuraduría/Fiscalía) se publican en un solo push, cuando las dos estén probadas.
+30. (v0.5) La corrupción paga a corto plazo y se cobra después: cada sobre queda en el expediente y
+    puede salir incluso después de terminar el periodo. Rechazar sobres también tiene premio
+    ("intachable"). Nada de castigo automático: siempre pasa por una investigación con pruebas.
 
 ## 10. Estado actual y próximos pasos
 
@@ -389,6 +519,10 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
   selector, versión y crédito en la esquina. `npm test` OK y revisado con capturas en los dos idiomas
   (inicio, escritorio, carta con recorrido, banco, periódico, opciones, cambio de idioma en caliente,
   celular y plano en celular). Al subir de versión: cambiar `js/version.js` y `package.json`.
+- Versión 0.4 + 0.5 (2026-12-22, terminada y probada, sin publicar): mercado de crédito, Gaceta y
+  corrupción. `npm test` OK (6 archivos) y revisada con capturas en escritorio y celular. Sale como
+  0.4.0 "Dinero fácil" en un solo push (si el dueño prefiere 0.5.0, cambiar version.js, package.json
+  y la entrada de changelog.js).
 - Publicado: repo `github.com/estebanfajardom/city-hall` (rama `main`) conectado a Vercel (preset
   "Other", sin build; cada push a `main` despliega solo).
 - Analítica (las dos se cargan en `index.html` solo fuera de localhost/file:, así no contamos pruebas):
@@ -398,12 +532,13 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
     tests): `game_start` {difficulty, months, lang, tutorial}, `game_resume`, `tutorial_end`
     {result: done|skip, step}, `month_end` {difficulty, month, approval}, `loan_taken` {bank_type,
     term}, `game_end` {result, cause, difficulty, months, month}, `language_change`. `cause` sale de
-    `state.status.cause` (bankruptcy | recall | election_win | election_loss); `endCause()` lo deduce
+    `state.status.cause` (bankruptcy | recall | election_win | election_loss | removal | prison |
+    prison_later); `bribe` {kind, accepted} (v0.5); `endCause()` lo deduce
     en partidas viejas que no lo traen. **Nunca mandar el nombre del municipio ni nada personal.**
   - Aviso: el dueño eligió una nota sencilla (sin banner de consentimiento): `privacyHTML()` en la
     pantalla de inicio y en Opciones. Si cambia lo que se mide, actualizar esa nota.
 - Pendiente: feedback del dueño y de quienes lo prueben (también en celular); dominio propio si gusta;
   botón de donaciones.
-- Ideas: sobornos (sobres con plata) y escándalos, asesores con opiniones contradictorias, clima por
+- Ideas: asesores con opiniones contradictorias, clima por
   temporada, más vecinos y convenios (agua, alimentos, turismo), ilustraciones propias de las obras en
   lugar de emojis, reloj por día (presión de tiempo), pantalla de estadísticas al final.

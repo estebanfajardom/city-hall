@@ -12,6 +12,8 @@ import { crestSVG, logoSVG, sealSVG } from './crest.js';
 import { money, signedMoney, signed, num, esc, paragraphs } from './format.js';
 import { T, tr, getLang, LANGS } from './i18n.js';
 import { VERSION, AUTHOR } from './version.js';
+import { offerFigures, RESCUE_CONDITIONS } from './offers.js';
+import { BRIBES, bribePoints, integrityLevel, entityName, dossierOf } from './corruption.js';
 
 const honor = (state) =>
   state.honorific === 'alcaldesa'
@@ -83,6 +85,10 @@ function letterhead(doc, state) {
       return `<header class="lh lh-contractor">${logoSVG(s.name, s.logo, 48)}
         <div><div class="lh-name">${esc(s.name)}</div>
         <div class="lh-sub">NIT 900.${String(s.logo).padStart(3, '0')}.${(s.logo * 7) % 1000}-${s.logo % 9} · ${T('Ingeniería y construcción', 'Engineering and construction')}</div></div></header>`;
+    case 'bank':
+      return `<header class="lh lh-contractor lh-bank">${logoSVG(doc.lender, doc.logo || 0, 48)}
+        <div><div class="lh-name">${esc(doc.lender)}</div>
+        <div class="lh-sub">${T('Banca para el sector público · Vigilada por la Superintendencia Financiera', 'Public sector banking · Supervised by the Financial Superintendency')}</div></div></header>`;
     case 'calligraphic':
       return `<header class="lh lh-calli">${crestSVG(s.crest, { size: 44 })}
         <div class="lh-script">${esc(s.name)}</div><div class="lh-rule"></div><div class="lh-sub">${s.office || office()}</div></header>`;
@@ -105,7 +111,7 @@ function letterhead(doc, state) {
 }
 
 function radicado(doc, state) {
-  if (doc.ours || doc.style === 'hand') return '';
+  if (doc.ours || doc.style === 'hand' || doc.kind === 'bribe') return '';
   return `<div class="radicado"><b>${esc(cityHallOf(state.cityName).toUpperCase())}</b>
     <span>${T('Radicado N.º', 'Filing No.')} ${doc.folio}</span><span>${gameDate(state, doc.month, Math.min(28, doc.day + 1))}</span><span>${T('Folios', 'Pages')}: ${1 + (doc.folio % 4)}</span></div>`;
 }
@@ -265,8 +271,168 @@ function letterDoc(doc, state) {
   );
 }
 
+// Oferta de crédito que llega sola (v0.4): portada atractiva y la verdad en la letra pequeña
+function loanOfferDoc(doc, state) {
+  const f = offerFigures(doc);
+  const pct = (v) => `${(v * 100).toLocaleString(T('es-CO', 'en-US'), { maximumFractionDigits: 1 })}%`;
+  const clauses = [
+    ['law', T(
+      'El crédito se rige por las leyes de la República y por el reglamento general de crédito de la entidad, que el deudor declara conocer y aceptar.',
+      'This loan is governed by the laws of the Republic and by the lender\'s general credit regulations, which the borrower declares to know and accept.',
+    )],
+    ['debit', T(
+      'Las cuotas se debitarán automáticamente de la cuenta principal del municipio en cada cierre mensual.',
+      "Payments will be debited automatically from the town's main account at each month-end close.",
+    )],
+    ['mora', T('Los intereses de mora se liquidarán a la máxima tasa permitida por la ley.', 'Late interest will be charged at the highest rate allowed by law.')],
+    ['assign', T('La entidad podrá ceder o endosar este crédito a terceros sin aviso previo.', 'The lender may assign or transfer this loan to third parties without prior notice.')],
+    ['disburse', doc.waits
+      ? T(
+          'El desembolso queda sujeto a la verificación documental de la entidad, que podrá tomar hasta sesenta (60) días contados desde la firma.',
+          'Disbursement is subject to the lender\'s document review, which may take up to sixty (60) days from signing.',
+        )
+      : T('El desembolso se realizará el mismo día de la firma, en la cuenta principal del municipio.', "The money will be disbursed on the day of signing, into the town's main account.")],
+    ['fee', doc.fee >= 0.05
+      ? T(
+          `Del desembolso se descontará una comisión de estructuración y seguro equivalente al ${pct(doc.fee)} del monto aprobado (${money(f.fee)}).`,
+          `A structuring and insurance fee equal to ${pct(doc.fee)} of the approved amount (${money(f.fee)}) will be deducted from the disbursement.`,
+        )
+      : doc.fee > 0
+        ? T(`Comisión de apertura del ${pct(doc.fee)}, descontada del desembolso.`, `Origination fee of ${pct(doc.fee)}, deducted from the disbursement.`)
+        : T('El crédito no tiene comisión de apertura.', 'The loan has no origination fee.')],
+    ['prepay', doc.prepay
+      ? T(`El pago anticipado del crédito causará una penalidad del ${pct(doc.prepay)} sobre el saldo.`, `Paying the loan off early incurs a ${pct(doc.prepay)} penalty on the balance.`)
+      : T('El municipio podrá prepagar el crédito sin penalidad.', 'The town may pay the loan off early with no penalty.')],
+    ['rate', doc.stepUp
+      ? T(
+          `La tasa indicada es promocional y rige durante las primeras ${doc.stepUp.after} cuotas. A partir de la cuota ${doc.stepUp.after + 1}, la tasa será la IBR vigente más ${doc.stepUp.jump.toFixed(1)} puntos, sin superar la usura.`,
+          `The rate shown is promotional and applies to the first ${doc.stepUp.after} payments. From payment ${doc.stepUp.after + 1} on, the rate becomes the current IBR plus ${doc.stepUp.jump.toFixed(1)} points, up to the usury limit.`,
+        )
+      : T('La tasa pactada es fija durante todo el plazo.', 'The agreed rate is fixed for the whole term.')],
+    ['system', doc.balloon
+      ? T(
+          `Las cuotas mensuales cubren solo intereses. El capital completo (${money(doc.amount)}) se paga en la última cuota, la número ${doc.term}.`,
+          `Monthly payments cover interest only. The full principal (${money(doc.amount)}) is paid with the last payment, number ${doc.term}.`,
+        )
+      : T('Cuotas mensuales fijas de capital e intereses (sistema francés).', 'Fixed monthly payments of principal and interest (French system).')],
+  ];
+  if (doc.accel) {
+    clauses.push(['accel', T(
+      'Cláusula aceleratoria: si la tesorería del municipio cierra un mes con saldo negativo, la entidad podrá exigir de inmediato la totalidad del saldo adeudado.',
+      "Acceleration clause: if the town's treasury closes a month with a negative balance, the lender may immediately demand the entire outstanding balance.",
+    )]);
+  }
+  // Orden propio de cada oferta: la trampa no siempre está en el mismo renglón
+  const key = (k) => ((k.charCodeAt(0) * 31 + k.charCodeAt(1) * 7 + (doc.order || 0)) * 2654435761) % 1000;
+  const items = clauses.sort((a, b) => key(a[0]) - key(b[0])).map(([k, t]) => `<li data-clause="${k}">${t}</li>`).join('');
+  return docShell(
+    doc,
+    state,
+    `${dateLine(doc, state, T('Ciudad', 'City'))}
+    ${salutation(state)}
+    ${subject(T('Crédito preaprobado para su municipio', 'Pre-approved loan for your town'))}
+    <p>${T(
+      `Nos complace informarle que ${esc(state.cityName)} tiene un crédito <b>preaprobado</b> con nuestra entidad. Sin filas, sin trámites y con las mejores condiciones del mercado:`,
+      `We are pleased to inform you that ${esc(state.cityName)} has a <b>pre-approved</b> loan with us. No lines, no paperwork and the best terms on the market:`,
+    )}</p>
+    <div class="offer-hero">
+      <div><small>${T('Monto', 'Amount')}</small><b>${money(doc.amount)}</b></div>
+      <div><small>${T('Tasa', 'Rate')}</small><b>${doc.rate.toFixed(2)}% ${T('E.A.', 'APR')}</b></div>
+      <div><small>${T('Plazo', 'Term')}</small><b>${T(`${doc.term} meses`, `${doc.term} months`)}</b></div>
+      <div><small>${T('Cuota mensual', 'Monthly payment')}</small><b>${money(f.payment)}</b></div>
+    </div>
+    <p>${T(
+      'Para aceptarlo basta con su firma (sello APROBADO): el desembolso es ágil. Si no le interesa, rechácelo y no lo volveremos a molestar este mes.',
+      "To accept, your signature is all it takes (APPROVED stamp): disbursement is quick. If you're not interested, reject it and we won't bother you again this month.",
+    )}</p>
+    ${signature(doc, state)}
+    <section class="fine-print"><h5>${T('Condiciones generales del crédito', 'General loan terms')}</h5><ol>${items}</ol></section>`,
+  );
+}
+
+// Plan de salvamento del Ministerio (v0.4)
+function rescueDoc(doc, state) {
+  const conds = doc.conditions.map((c) => `<li>${RESCUE_CONDITIONS[c.key].text(c)}</li>`).join('');
+  return docShell(
+    doc,
+    state,
+    `${dateLine(doc, state, T('Bogotá', 'Bogotá'))}
+    ${salutation(state)}
+    ${subject(T('Plan de salvamento fiscal', 'Fiscal bailout plan'))}
+    <p>${T(
+      `La Dirección de Apoyo Fiscal revisó las finanzas de ${esc(state.cityName)} y encontró que el municipio está en riesgo de intervención. Para evitarlo, el ${esc(doc.lender)} le ofrece el siguiente crédito:`,
+      `The Fiscal Support Office reviewed the finances of ${esc(state.cityName)} and found the town at risk of a state takeover. To prevent it, the ${esc(doc.lender)} offers you the following loan:`,
+    )}</p>
+    <dl class="fields">
+      <dt>${T('Monto', 'Amount')}</dt><dd><b>${money(doc.amount)}</b></dd>
+      <dt>${T('Tasa', 'Rate')}</dt><dd><b>${doc.rate.toFixed(2)}% ${T('E.A.', 'APR')}</b> ${T('(compensada)', '(subsidized)')}</dd>
+      <dt>${T('Plazo', 'Term')}</dt><dd>${T(`${doc.term} meses, con ${doc.grace} de gracia a capital`, `${doc.term} months, with ${doc.grace} months' grace on principal`)}</dd>
+      <dt>${T('Desembolso', 'Disbursement')}</dt><dd>${T('Inmediato, al firmar', 'Immediate, on signing')}</dd>
+    </dl>
+    <h4>${T('Condiciones de obligatorio cumplimiento', 'Mandatory conditions')}</h4>
+    <ol class="conditions">${conds}</ol>
+    ${signature(doc, state)}
+    <div class="memo memo-typed"><b>${T('Concepto de Hacienda', 'Treasury assessment')}</b>
+      <div class="consequences"><div><h5>${T('Si se aprueba', 'If approved')}</h5><p>${T(
+        'El dinero llega hoy y las condiciones empiezan a regir. La oposición dirá que la alcaldía quebró: la aprobación baja 4 puntos.',
+        'The money arrives today and the conditions take effect. The opposition will say City Hall went bust: approval drops 4 points.',
+      )}</p></div><div><h5>${T('Si se rechaza', 'If rejected')}</h5><p>${T(
+        'El Ministerio no volverá a ofrecer el plan en unos meses. Si la caja sigue cayendo, la Gobernación intervendrá.',
+        "The Ministry won't offer the plan again for a few months. If the treasury keeps falling, the state government will take over.",
+      )}</p></div></div></div>`,
+  );
+}
+
+// Sobre sin remitente (v0.5): nadie firma, nadie radica, nadie sabe nada
+function bribeDoc(doc, state) {
+  const h = honor(state);
+  const lang = getLang();
+  const c = doc.contractor !== undefined ? state.contractors[doc.contractor] : null;
+  const notes = {
+    kickback: () => T(
+      `${h.title}:<br><br>Por medio de este sobre, ${esc(c?.name || '')} le hace llegar <b>${money(doc.amount)} en efectivo</b> «para lo que la Alcaldía necesite». No hay factura ni recibo, y no los habrá.<br><br>Solo le pedimos que, cuando llegue nuestra próxima licencia, se acuerde de los amigos.`,
+      `${h.title}:<br><br>With this envelope, ${esc(c?.name || '')} sends you <b>${money(doc.amount)} in cash</b> "for whatever City Hall needs". There is no invoice or receipt, and there won't be.<br><br>All we ask is that, when our next permit arrives, you remember your friends.`,
+    ),
+    council: () => T(
+      `${h.title}:<br><br>La bancada mayoritaria del Concejo ha visto con preocupación su gestión. Sin embargo, por <b>${money(doc.amount)}</b> en «auxilios» para nuestros barrios, entregados sin mucho papeleo, podríamos cambiar de opinión… y decirlo en público durante los próximos meses.`,
+      `${h.title}:<br><br>The council majority has been watching your administration with concern. However, for <b>${money(doc.amount)}</b> in "grants" for our neighborhoods, handed over without much paperwork, we could change our minds… and say so in public over the coming months.`,
+    ),
+    press: () => T(
+      `${h.title}:<br><br>Las últimas noticias no le han hecho ningún favor. Le escribo como amigo de la casa editorial: por <b>${money(doc.amount)}</b>, la próxima edición de El Heraldo puede hablar de otra cosa, y su imagen saldría mucho mejor librada.`,
+      `${h.title}:<br><br>The latest news has done you no favors. I write as a friend of the publisher: for <b>${money(doc.amount)}</b>, the next issue of the Herald could talk about something else, and your image would come out much better.`,
+    ),
+    banker: () => T(
+      `${h.title}:<br><br>Sé que los bancos le están cerrando las puertas. Como gerente de ${esc(doc.bankName)} puedo aprobarle <b>${money(doc.loan)} al ${doc.rate.toFixed(2)}% E.A.</b> a 36 meses, sin pasar por el comité de crédito.<br><br>A cambio, una «comisión de éxito» de ${money(doc.amount)} para mí, que se descuenta del desembolso. Nadie tiene por qué enterarse.`,
+      `${h.title}:<br><br>I know the banks are closing their doors on you. As manager of ${esc(doc.bankName)} I can approve <b>${money(doc.loan)} at ${doc.rate.toFixed(2)}% APR</b> over 36 months, without going through the credit committee.<br><br>In exchange, a ${money(doc.amount)} "success fee" for me, deducted from the disbursement. Nobody needs to find out.`,
+    ),
+    audit: () => T(
+      `${h.title}:<br><br>Trabajo en ${entityName(doc.entity, lang)}. Su expediente pasa por mi escritorio. Por <b>${money(doc.amount)}</b>, ese expediente se puede extraviar y la investigación quedaría archivada.<br><br>Piénselo rápido.`,
+      `${h.title}:<br><br>I work at ${entityName(doc.entity, lang)}. Your case file goes across my desk. For <b>${money(doc.amount)}</b>, that file could get lost and the investigation would be closed.<br><br>Think fast.`,
+    ),
+  };
+  const def = BRIBES[doc.bribe];
+  return docShell(
+    doc,
+    state,
+    `<p class="confidential">${T('Personal y confidencial', 'Personal and confidential')}</p>
+    <div class="bribe-note">${notes[doc.bribe]()}</div>
+    <p class="bribe-sign">${doc.style === 'hand' ? T('Un amigo', 'A friend') : '—'}</p>
+    <div class="memo memo-typed"><b>${T('Nota de la secretaría privada', 'Note from the private office')}</b>${T(
+      `Esto llegó sin remitente y sin radicar. Aceptarlo es un delito: sube su medidor de corrupción ${bribePoints(state, doc.bribe)} puntos y deja una prueba en un expediente que nunca se borra. Si la Contraloría, la Procuraduría o la Fiscalía la encuentran, habrá consecuencias. Si lo rechaza, lo denunciamos.`,
+      `This arrived with no sender and no filing number. Accepting it is a crime: it raises your corruption meter by ${bribePoints(state, doc.bribe)} points and leaves evidence in a case file that is never erased. If the Comptroller, the Inspector General or the prosecutors find it, there will be consequences. If you reject it, we report it.`,
+    )}</div>`,
+    'bribe',
+  );
+}
+
 export function renderDoc(doc, state, counterOpen) {
   switch (doc.kind) {
+    case 'bribe':
+      return bribeDoc(doc, state);
+    case 'loanoffer':
+      return loanOfferDoc(doc, state);
+    case 'rescue':
+      return rescueDoc(doc, state);
     case 'proposal':
       return proposalDoc(doc, state, counterOpen);
     case 'trade':
@@ -321,6 +487,12 @@ export function containerHTML(doc, state) {
         <div class="ct-peek"></div>
         <div class="ct-cover"><div class="ct-emboss">${crestSVG(state.crest, { size: 34 })}</div>
           <span class="ct-label">${h.sign}</span></div></div>`;
+    case 'plain':
+      return `<div class="ct ct-envelope ct-plain">
+        <div class="ct-peek"></div>
+        <div class="ct-body"><span class="ct-conf">${T('Personal y confidencial', 'Personal and confidential')}</span>
+          <span class="ct-typed">${h.title}</span></div>
+        <div class="ct-flap"></div></div>`;
     case 'small':
       return `<div class="ct ct-small">
         <div class="ct-peek"></div>
@@ -486,10 +658,66 @@ export function optionsHTML(settings, inGame) {
       <label class="switch"><input type="checkbox" data-opt="reduceMotion" ${settings.reduceMotion ? 'checked' : ''}><i></i></label></div>
     <div class="title-actions">
       <button class="btn-sign" data-close>${T('Volver al despacho', 'Back to the office')}</button>
+      <button class="btn" data-news>📰 ${T('Novedades', "What's new")}</button>
       ${inGame ? `<button class="btn" data-tutorial>${T('Repetir el recorrido guiado', 'Replay the guided tour')}</button><button class="btn" data-menu>${T('Menú principal', 'Main menu')}</button>` : ''}
     </div>
     <p class="credit">${creditHTML()}</p>
     ${privacyHTML()}
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Gaceta Municipal: notas de las versiones nuevas (data/changelog.js)
+// ---------------------------------------------------------------------------
+/**
+ * opts.mode: 'update' (abrió el juego y hay versión nueva) | 'browse' (desde Opciones)
+ * opts.saved: partida guardada que se puede continuar (solo en 'update')
+ * opts.confirming: está confirmando que quiere empezar de cero
+ */
+export function gazetteHTML(entries, { mode = 'browse', saved = null, confirming = false } = {}) {
+  const latest = entries[0];
+  const editions = entries
+    .map(
+      (e, i) => `<section class="gz-edition ${i ? 'older' : ''}">
+        <h2 class="gz-title"><span>v${e.version}</span> ${esc(tr(e.title))}</h2>
+        <p class="gz-lead">${esc(tr(e.lead))}</p>
+        <ul class="gz-items">${e.items
+          .map((it) => `<li><span class="gz-icon">${it.icon}</span><div><b>${esc(tr(it.title))}</b><p>${esc(tr(it.text))}</p></div></li>`)
+          .join('')}</ul></section>`,
+    )
+    .join('');
+  let foot;
+  if (mode === 'browse') {
+    foot = `<button class="btn-sign" data-close>${T('Volver', 'Back')}</button>`;
+  } else if (saved && confirming) {
+    foot = `<p class="gz-confirm">${T(
+      `¿Seguro? Se borrará su partida en <b>${esc(saved.cityName)}</b> (mes ${saved.month} de ${saved.maxMonths}) y no se puede recuperar.`,
+      `Are you sure? Your game in <b>${esc(saved.cityName)}</b> (month ${saved.month} of ${saved.maxMonths}) will be deleted and can't be recovered.`,
+    )}</p>
+      <div class="title-actions"><button class="btn-sign danger" data-fresh-yes>${T('Sí, empezar de cero', 'Yes, start from scratch')}</button>
+      <button class="btn" data-fresh-no>${T('No, volver', 'No, go back')}</button></div>`;
+  } else if (saved) {
+    foot = `<div class="gz-save"><b>💾 ${T('Su partida guardada sigue intacta', 'Your saved game is safe')}</b>
+        <p>${T(
+          `Puede seguir en ${esc(saved.cityName)} con esta versión: le llegarán las ofertas de crédito, el plan de salvamento y los movimientos del mercado, pero sus bancos conservan las condiciones de siempre. Para estrenar todo, empiece una gestión nueva.`,
+          `You can keep playing in ${esc(saved.cityName)} with this version: you'll get the loan offers, the bailout plan and the market moves, but your banks keep their usual terms. To try everything, start a new term.`,
+        )}</p></div>
+      <div class="title-actions"><button class="btn-sign" data-continue>${T(
+        `Continuar en ${esc(saved.cityName)} · mes ${saved.month} de ${saved.maxMonths}`,
+        `Continue in ${esc(saved.cityName)} · month ${saved.month} of ${saved.maxMonths}`,
+      )}</button>
+      <button class="btn" data-fresh>${T('Empezar una gestión nueva', 'Start a new term')}</button></div>`;
+  } else {
+    foot = `<button class="btn-sign" data-close>${T('A trabajar', 'Get to work')}</button>`;
+  }
+  return `<div class="newspaper gazette">
+    <header class="np-head">
+      <div class="np-meta"><span>${T('Edición extraordinaria', 'Special edition')}</span><span>${latest ? esc(tr(latest.date)) : ''}</span><span>v${VERSION}</span></div>
+      <h1>${T('Gaceta Municipal', 'Municipal Gazette')}</h1>
+      <div class="np-sub">${mode === 'update' ? T('Novedades del despacho: llegó una versión nueva', 'News from the office: a new version has arrived') : T('Todas las novedades del despacho', 'Everything new at the office')}</div>
+    </header>
+    ${editions}
+    <div class="np-foot gz-foot">${foot}</div>
   </div>`;
 }
 
@@ -522,6 +750,7 @@ export function endingHTML(state) {
       <dt>${T('Deuda pendiente', 'Outstanding debt')}</dt><dd>${money(state.loans.reduce((a, l) => a + l.balance, 0))}</dd>
       <dt>${T('Obras construidas', 'Projects built')}</dt><dd>${state.buildings.length}</dd>
       <dt>${T('Aprobación', 'Approval')}</dt><dd>${Math.round(state.approval)}%</dd>
+      <dt>${T('Integridad', 'Integrity')}</dt><dd>${tr(integrityLevel(state).label)}${dossierOf(state).length ? T(` · ${dossierOf(state).length} sobre(s) en el expediente`, ` · ${dossierOf(state).length} envelope(s) in the case file`) : ''}</dd>
     </dl>
     <button class="btn-sign" data-new>${T('Nueva gestión', 'New term')}</button>
     <p class="credit">${creditHTML()}</p>
