@@ -173,7 +173,7 @@ function posesion(state) {
     dur: 5.4,
     sounds: [[0.1, 'applause'], [1.3, 'paper'], [2.4, 'cheer'], [2.6, 'shutter'], [3.3, 'shutter']],
     title: T('Posesión', 'Taking office'),
-    sub: T(`${state.honorific === 'alcaldesa' ? 'Alcaldesa' : 'Alcalde'} de ${state.cityName} · ${gameDate(state, 1, 1)}`, `Mayor of ${state.cityName} · ${gameDate(state, 1, 1)}`),
+    sub: `${state.mayorName ? `${state.mayorName} · ` : ''}${T(`${state.honorific === 'alcaldesa' ? 'Alcaldesa' : 'Alcalde'} de ${state.cityName}`, `Mayor of ${state.cityName}`)} · ${gameDate(state, 1, 1)}`,
   };
 }
 
@@ -419,7 +419,7 @@ function electionWin(state) {
     dur: 5.6,
     sounds: [[0.2, 'firework'], [0.9, 'cheer'], [1.4, 'firework'], [2.5, 'applause'], [2.8, 'firework'], [3.9, 'firework']],
     title: tr(state.status?.title) || T('Elecciones: su movimiento gana', 'Election: your movement wins'),
-    sub: T(`Condecoración al mérito cívico · ${state.cityName}`, `Civic Merit Award · ${state.cityName}`),
+    sub: `${T('Condecoración al mérito cívico', 'Civic Merit Award')} · ${state.mayorName ? `${state.mayorName} · ` : ''}${state.cityName}`,
   };
 }
 

@@ -4,6 +4,7 @@
 import { crestSVG } from './crest.js';
 import { Rng } from './rng.js';
 import { esc } from './format.js';
+import { flagOf, flagBody } from './flags.js';
 import { T } from './i18n.js';
 
 const W = 1600;
@@ -15,6 +16,14 @@ function stripes(id, colors, vertical = true) {
     .map((c, i) => `<stop offset="${(i / n).toFixed(3)}" stop-color="${c}"/><stop offset="${((i + 1) / n).toFixed(3)}" stop-color="${c}"/>`)
     .join('');
   return `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 1 : 0}" y2="${vertical ? 0 : 1}">${stops}</linearGradient>`;
+}
+
+// v0.6.0: la bandera del municipio colgada del asta muestra su diseño real. Cuelga del extremo de arriba,
+// así que el paño va girado: el largo de la bandera baja por la tela (las franjas horizontales se ven
+// verticales, como siempre se vieron en el despacho)
+function cityFlagPattern(state) {
+  return `<pattern id="flagCity" patternContentUnits="objectBoundingBox" width="1" height="1">
+    <g transform="translate(1 0) rotate(90) scale(${1 / 300} ${1 / 200})">${flagBody(flagOf(state))}</g></pattern>`;
 }
 
 function shade(hex, amt) {
@@ -175,7 +184,7 @@ export function roomSVG(state) {
     <linearGradient id="folds" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".2" stop-color="#fff" stop-opacity=".15"/><stop offset=".4" stop-color="#000" stop-opacity=".35"/>
       <stop offset=".6" stop-color="#fff" stop-opacity=".12"/><stop offset=".8" stop-color="#000" stop-opacity=".3"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
-    ${stripes('flagCity', state.flag, !state.flagLayout || state.flagLayout === 'v')}
+    ${cityFlagPattern(state)}
     ${stripes('flagDept', state.deptFlag)}
     <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffe2a0" stop-opacity=".45"/><stop offset="1" stop-color="#ffe2a0" stop-opacity="0"/></radialGradient>
     <filter id="soft" x="-10%" y="-10%" width="130%" height="130%"><feDropShadow dx="3" dy="4" stdDeviation="3" flood-opacity=".45"/></filter>
@@ -191,6 +200,7 @@ export function roomSVG(state) {
   <rect y="179" width="${W}" height="${H - 179}" fill="${trim}"/>
   ${panels}
   ${flagSVG(690, state.flag, 'flagCity', 1)}
+  ${flagOf(state).crest ? `<g transform="translate(706,98)">${crestSVG(state.crest, { size: 18 }).replace('<svg ', '<svg x="0" y="0" ')}</g>` : ''}
   ${doorSVG(state, wood, trim)}
   ${flagSVG(910, state.deptFlag, 'flagDept', -1)}
   <rect width="${W}" height="${H}" fill="url(#wallShade)"/>

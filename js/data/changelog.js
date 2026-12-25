@@ -25,8 +25,16 @@ export const CHANGELOG = [
         icon: 'pin',
         title: { es: 'La bandera del municipio', en: 'Your town flag' },
         text: {
-          es: 'Al empezar, escoja dos o tres colores y el diseño: franjas horizontales, verticales o con el escudo. Esos colores salen en la bandera del Despacho, en la cinta de las inauguraciones, en la banda de la posesión y en la medalla final.',
-          en: 'When you start, pick two or three colors and a design: horizontal stripes, vertical stripes or with the coat of arms. Those colors show up on the Office flag, the inauguration ribbon, the swearing-in sash and the final medal.',
+          es: 'Al empezar, escoja dos o tres colores, uno de trece diseños (franjas, cruz, aspa, triángulo, disco…) y el escudo del municipio entre varios, con o sin él en la bandera. Esos colores salen en la bandera del Despacho, en la cinta de las inauguraciones, en la banda de la posesión y en la medalla final.',
+          en: 'When you start, pick two or three colors, one of thirteen designs (stripes, cross, saltire, triangle, disc…) and the town crest from several options, on the flag or not. Those colors show up on the Office flag, the inauguration ribbon, the swearing-in sash and the final medal.',
+        },
+      },
+      {
+        icon: 'people',
+        title: { es: 'Con nombre propio', en: 'On a first-name basis' },
+        text: {
+          es: 'Escriba su nombre al empezar y las cartas, los sobres y la posesión irán dirigidos a usted: «Señor Alcalde Fernando Villegas». Si lo deja en blanco, sigue siendo «Señor Alcalde» a secas.',
+          en: 'Type your name when you start, and letters, envelopes and the swearing-in will be addressed to you: "Mayor Fernando Villegas". Leave it blank and it stays plain "Mr. Mayor".',
         },
       },
       {
@@ -49,8 +57,8 @@ export const CHANGELOG = [
         icon: 'trash',
         title: { es: 'Fe de erratas', en: 'Corrections' },
         text: {
-          es: 'La energía se lee como la basura: primero lo que se usa y después lo que hay (104 / 132 MW). La tarjeta de la basura dice cuánto sobra, y al pasarle el cursor explica el vertedero viejo y cuántos meses le quedan.',
-          en: 'Energy now reads like garbage: what you use first, then what you have (104 / 132 MW). The garbage card says how much room is left, and hovering over it explains the old dump and how many months it has left.',
+          es: 'La energía se lee como la basura: primero lo que se usa y después lo que hay (104 / 132 MW). La tarjeta de la basura dice cuánto sobra, y al pasarle el cursor explica el vertedero viejo y cuántos meses le quedan. Y esta Gaceta ahora tiene un botón para leer las ediciones anteriores.',
+          en: 'Energy now reads like garbage: what you use first, then what you have (104 / 132 MW). The garbage card says how much room is left, and hovering over it explains the old dump and how many months it has left. And this Gazette now has a button to read past editions.',
         },
       },
     ],

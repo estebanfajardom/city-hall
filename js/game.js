@@ -10,8 +10,8 @@ import { setCountry, useCountry, biomeOf, countryBiomes, I, Icap, country } from
 import { POLICIES } from './data/policies.js';
 import { DIFFICULTIES } from './data/difficulty.js';
 import { person, companyName, neighborNames, mottos } from './data/names.js';
-import { makeCrestSpec, flagColors } from './crest.js';
-import { tintCrest } from './flags.js';
+import { makeCrestSpec, flagColors, crestDesign } from './crest.js';
+import { tintCrest, normFlag } from './flags.js';
 import { simulateMonth, applyEffects, clamp } from './economy.js';
 import { generateMonthDocs, scheduleTradeReply, scheduleContractorReply, tutorialOffer, tutorialBribe, disasterDocs } from './documents.js';
 import { planRisk, startEmergency, resolveEmergency, rebuild, DISASTERS } from './risk.js';
@@ -56,7 +56,8 @@ function mapFeatures(map) {
 
 /**
  * options: { cityName, difficulty: 'facil'|'normal'|'dificil'|'pesadilla', months: 12|24|36|48,
- *            honorific: 'alcalde'|'alcaldesa', seed, classic, biome }
+ *            honorific: 'alcalde'|'alcaldesa', seed, classic, biome,
+ *            v0.6.0: country, flag {layout, colors, crest}, crest (diseño escogido), mayorName }
  * classic: true = el plano de siempre, sin tipo de municipio (tutorial). Si no, se sortea uno
  * (data/biomes.js) con su propio Rng, para no mover el resto del sorteo. biome: forzar uno (tests).
  */
@@ -72,7 +73,9 @@ export function newGame(options = {}) {
   const map = generateMap(rng, biome);
   const crest = makeCrestSpec(rng, mapFeatures(map), rng.pick(mottos()));
   // v0.6.0: bandera diseñada por el jugador; el escudo toma sus colores para que combinen
-  const flag = options.flag?.colors?.length >= 2 ? { layout: options.flag.layout || 'h', colors: options.flag.colors.slice(0, 3) } : null;
+  const flag = options.flag?.colors?.length >= 2 ? normFlag({ layout: options.flag.layout || 'h', colors: options.flag.colors.slice(0, 3), crest: options.flag.crest }) : null;
+  // El escudo que escogió el jugador (forma, partición, figuras, corona); el lema sigue siendo del municipio
+  if (options.crest) Object.assign(crest, crestDesign(options.crest));
   if (flag) tintCrest(crest, flag.colors);
 
   // Vecinos: los tres de siempre, o (v0.6) los que tocan según la geografía
@@ -101,6 +104,7 @@ export function newGame(options = {}) {
     country,
     cityName,
     honorific,
+    ...(options.mayorName ? { mayorName: String(options.mayorName).slice(0, 40) } : {}),
     difficulty,
     rules,
     month: 1,
@@ -119,6 +123,7 @@ export function newGame(options = {}) {
     crest,
     flag: flag ? flag.colors : flagColors(crest),
     flagLayout: flag ? flag.layout : 'h',
+    ...(flag?.crest ? { flagCrest: true } : {}),
     deptFlag: rng.shuffle(['#c9a032', '#1f4a7a', '#9e2a2b', '#2f6a3d', '#e9e4d6']).slice(0, rng.int(2, 3)),
     decor: { wall: rng.pick(WALLS), wood: rng.pick(WOODS), leather: rng.pick(LEATHERS) },
     music: { seed: rng.int(1, 1e9) },
@@ -173,8 +178,8 @@ export function newGame(options = {}) {
 // tests/tutorial.test.js vigila que siga así si cambia la generación.
 export const TUTORIAL = { seed: 1, cityName: 'Villa del Ensayo', difficulty: 'normal' };
 
-export function tutorialGame({ honorific = 'alcalde', months = 24 } = {}) {
-  const s = newGame({ ...TUTORIAL, honorific, months, classic: true });
+export function tutorialGame({ honorific = 'alcalde', months = 24, mayorName } = {}) {
+  const s = newGame({ ...TUTORIAL, honorific, months, mayorName, classic: true });
   const tileOf = (d) => s.map.tiles.find((t) => t.x === d.x && t.y === d.y);
   const lies = (d) => d.kind === 'proposal' && d.claimedTerrain !== tileOf(d).terrain;
   const rank = (d) => (d.kind === 'letter' ? 0 : lies(d) ? 1 : d.kind === 'trade' ? 2 : d.kind === 'proposal' ? 3 : 4);

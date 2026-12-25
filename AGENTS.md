@@ -723,8 +723,24 @@ todos, minijuegos usables con el dedo y reloj que se pueda apagar en Opciones, b
   `endMonth` y en la interfaz `startWith`/`renderAll`/`showSetup`.
 - **Nombres** (`js/data/names.js`): `CULTURES` co (las listas de siempre, idénticas), latam, rio, es,
   us, br, eu: nombres, apellidos, empresas, municipios, vecinos, bancos, prestamistas, lemas y medios.
-- **Bandera** (`js/flags.js`): editor en el inicio (diseño horizontal/vertical/con escudo, 2–3 colores
-  de una paleta de 12, dado). `state.flag` (colores) y `state.flagLayout`; el escudo se tiñe con ellos.
+- **Bandera** (`js/flags.js`): editor en el inicio: 2–3 colores de una paleta de 12 (el "+" agrega el
+  tercero de una vez), 13 diseños (`LAYOUTS`: franjas, verticales, franja ancha, palo ancho, diagonal,
+  triángulo, cruz nórdica, cruz, aspa, cantón, cuartelada, disco, borde; cada uno sirve con 2 o 3
+  colores y dice dónde va el escudo) y el escudo del municipio entre 8 (`crestChoices`, con dado), con
+  o sin él en la bandera (va con cualquier diseño). Se guarda `state.flag` (colores), `state.flagLayout`
+  y `state.flagCrest`; el escudo escogido entra a `newGame` como `options.crest` (forma, partición,
+  figuras, corona: `crestDesign`) sin gastar números del sorteo, y se tiñe con la bandera. `normFlag`
+  lee el viejo `layout: 'crest'` como franjas + escudo. En el despacho la bandera colgada muestra el
+  diseño real girado (un `<pattern>` con `flagBody`).
+- **Nombre del alcalde** (opcional, `state.mayorName`): campo en el inicio, **vacío por defecto** (el
+  dueño no quiere uno sorteado) con el texto de ayuda "Nombre del alcalde/de la alcaldesa (opcional)".
+  El dado pone uno de la cultura del país y del género del trato; solo si el nombre es el del dado se
+  vuelve a sortear al cambiar el trato o el país. Lo que escriba el jugador no se toca. Sale en el saludo de las cartas y sobres (`honor()` en views.js: "Señor Alcalde
+  X" / "Mayor X"), en el "Para:" de los memorandos, en la carta de bienvenida, en la posesión, en la
+  medalla y en el final. Vacío o partidas viejas = "Señor Alcalde" a secas. **No se manda a la
+  analítica.** El trato arranca siempre en "Señor Alcalde" (el primero de la fila).
+- **Gaceta**: al llegar una versión nueva se ven solo sus notas y un botón "Ver ediciones anteriores";
+  con varias ediciones hay un índice por versión arriba. Desde Opciones → Novedades se ven todas.
 - **Cinemáticas** (`js/cinema.js` + `playScene` en ui.js): posesión (al empezar, no en el tutorial),
   investigación (cuando se abre una: `state.scenes`), y los finales prison, prison_later, removal,
   bankruptcy, recall, election_loss, election_win (una vez: `state.status.scene`). Truco del marco: un

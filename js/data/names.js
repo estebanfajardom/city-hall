@@ -309,6 +309,11 @@ export function person(rng) {
   return { name: `${first} ${a} ${b}`, short: `${first} ${a}`, female };
 }
 
+/** v0.6.0: nombre del alcalde o la alcaldesa (nombre y primer apellido), sorteado en la cultura del país. */
+export function mayorName(rng, female) {
+  return `${rng.pick(female ? C.f : C.m)} ${rng.pick(C.last)}`;
+}
+
 export function companyName(rng) {
   if (C.company) return C.company(rng, SUFFIXES, C.last);
   const type = rng.pick(C.coType);

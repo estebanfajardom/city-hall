@@ -932,7 +932,19 @@ body.backdrop .modal { background: rgba(15, 10, 6, .55); }
 .cty .cflag { display: block; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
 .cty.on { background: #2a1d12; color: #f6efdc; border-color: #2a1d12; }
 .cty:focus-within { outline: 2px solid #c9a032; }
-.flag-maker { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; padding: .5rem; border: 1px solid #c9b88f; border-radius: 4px; background: rgba(255, 255, 255, .25); }
+.flag-maker { display: flex; flex-direction: column; gap: .45rem; padding: .6rem; border: 1px solid #c9b88f; border-radius: 4px; background: rgba(255, 255, 255, .25); }
+.fm-top { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+.fm-sub { font: 700 .7rem var(--serif); text-transform: uppercase; letter-spacing: .08em; color: #6b5338; }
+.fm-sub small { text-transform: none; letter-spacing: 0; font-weight: 400; font-style: italic; }
+.fm-designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: .35rem; }
+.fm-design { padding: .2rem; border: 1px solid #c9b88f; border-radius: 3px; background: rgba(255, 255, 255, .35); cursor: pointer; display: flex; justify-content: center; }
+.fm-design svg { display: block; width: 100%; height: auto; }
+.fm-design.on { border-color: #2a1d12; outline: 2px solid #2a1d12; outline-offset: 1px; background: #fff6dc; }
+.fm-crests { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.fm-crest { padding: .15rem .2rem; border: 1px solid #c9b88f; border-radius: 3px; background: rgba(255, 255, 255, .35); cursor: pointer; line-height: 0; }
+.fm-crest.on { border-color: #2a1d12; outline: 2px solid #2a1d12; outline-offset: 1px; background: #fff6dc; }
+.fm-design:hover, .fm-crest:hover { background: #fff6dc; }
+.fm-oncrest { margin-left: auto; padding: .25rem .6rem; font-size: .8rem; }
 .fm-preview { flex: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .fm-preview svg { display: block; }
 .fm-controls { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: .4rem; }
@@ -949,6 +961,7 @@ body.backdrop .modal { background: rgba(15, 10, 6, .55); }
   .countries { grid-template-columns: repeat(3, 1fr); }
   .fm-palette { grid-template-columns: repeat(6, 1fr); }
   .fm-sw { min-width: 1.6rem; }
+  .fm-oncrest { margin-left: 0; }
 }
 .corner-opt { position: fixed; top: .8rem; right: .8rem; z-index: 2; margin: 0 !important; }
 .corner-opt { font: 700 .85rem var(--serif); padding: .45rem .8rem; border-radius: 4px; border: 1px solid #5a4318; background: linear-gradient(#e2c27a, #a8853f); cursor: pointer; }
@@ -1037,6 +1050,10 @@ body.backdrop .corner-credit { display: none; }
 .gz-save { text-align: left; border: 1px dashed #8a7556; background: rgba(255, 255, 255, .35); padding: .6rem .8rem; margin: 0 0 .4rem; }
 .gz-save p { margin: .25rem 0 0; font-size: .86rem; }
 .gz-confirm { margin: 0 0 .3rem; }
+.gz-index { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; margin: .7rem 0 0; }
+.gz-index button { font: 700 .72rem var(--sans); letter-spacing: .06em; border: 1px solid #222; background: none; padding: .15rem .45rem; cursor: pointer; }
+.gz-index button:hover { background: #222; color: #f3ead2; }
+.gz-more { text-align: center; margin: .6rem 0 .2rem; border-top: 1px solid #b8a47c; padding-top: .7rem; }
 .btn-sign.danger { background: linear-gradient(#b33a2c, #7d1e15); }
 
 /* ---------- Ofertas de crédito y plan de salvamento (v0.4) ---------- */

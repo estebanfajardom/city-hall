@@ -234,7 +234,7 @@ function welcomeLetter(state, rng) {
   const body = (l) =>
     l === 'en'
       ? [
-          `Welcome, ${she ? 'Madam Mayor' : 'Mr. Mayor'}. The essentials, in writing:`,
+          `Welcome, ${state.mayorName ? `Mayor ${state.mayorName}` : she ? 'Madam Mayor' : 'Mr. Mayor'}. The essentials, in writing:`,
           '1. Stamp each document APPROVED or REJECTED. The card on top sums up what it costs and what it gives.',
           '2. Permits point to a sector of the map. Check the ground yourself: some contractors lie. You can RELOCATE the project (+10%).',
           '3. You can haggle with neighboring towns with a COUNTEROFFER. Don\'t overdo it.',
@@ -244,7 +244,7 @@ function welcomeLetter(state, rng) {
           ...(biome ? [biome.blurb.en] : []),
         ]
       : [
-          `${she ? 'Bienvenida' : 'Bienvenido'}, ${she ? 'señora alcaldesa' : 'señor alcalde'}. Lo esencial, por escrito:`,
+          `${she ? 'Bienvenida' : 'Bienvenido'}, ${she ? 'señora alcaldesa' : 'señor alcalde'}${state.mayorName ? ` ${state.mayorName}` : ''}. Lo esencial, por escrito:`,
           '1. Selle cada documento: APROBADO o RECHAZADO. La ficha de arriba resume lo que cuesta y lo que da.',
           '2. Las licencias señalan un sector del plano. Revise el terreno usted mismo: hay contratistas que mienten. Puede REUBICAR la obra (+10%).',
           '3. Con los vecinos se negocia con una CONTRAOFERTA. Sin abusar.',

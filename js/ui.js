@@ -9,15 +9,15 @@ import { BUILDINGS } from './data/buildings.js';
 import { TRADE_KINDS } from './data/cities.js';
 import { biomeOf, Icap, I, useCountry, setCountry } from './data/countries.js';
 import { glyph, buildingIcon, biomeIcon } from './icons.js';
-import { cityName as randomCityName, cultureOf } from './data/names.js';
+import { cityName as randomCityName, cultureOf, mayorName as randomMayor } from './data/names.js';
 import { COUNTRIES } from './data/countries.js';
-import { randomFlag, tintCrest } from './flags.js';
-import { makeCrestSpec } from './crest.js';
+import { randomFlag, tintCrest, PALETTE } from './flags.js';
+import { crestChoices } from './crest.js';
 import { computeBalance } from './economy.js';
 import { debtIndicators, lightName, restrictions } from './banking.js';
 import { pressure } from './pressure.js';
 import { integrityLevel, corruptionOf, entityName } from './corruption.js';
-import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, flagMakerHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML, emergencyHTML, emergencyResultHTML, planPanelHTML, ribbonHTML, pressHTML, pressResultHTML, directoryHTML, councilHTML } from './views.js';
+import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, mayorHint, flagMakerHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML, emergencyHTML, emergencyResultHTML, planPanelHTML, ribbonHTML, pressHTML, pressResultHTML, directoryHTML, councilHTML } from './views.js';
 import { planStatus, PRESS_SECONDS } from './plan.js';
 import { CHANGELOG, newerThan } from './data/changelog.js';
 import { VERSION } from './version.js';
@@ -92,8 +92,21 @@ function showNews(mode, onBack, entries = CHANGELOG) {
   const saved = mode === 'update' ? Save.load() : null;
   const canContinue = saved && !saved.status ? saved : null;
   let confirming = false;
-  const draw = () =>
-    openModal('news', gazetteHTML(entries.length ? entries : CHANGELOG.slice(0, 1), { mode, saved: canContinue, confirming }), (root) => {
+  // Al llegar una versión nueva solo se ven sus notas; un botón abre las ediciones anteriores
+  let showOlder = false;
+  const draw = () => {
+    const shown = entries.length ? entries : CHANGELOG.slice(0, 1);
+    const older = mode === 'update' && !showOlder ? CHANGELOG.filter((e) => !shown.includes(e)) : [];
+    openModal('news', gazetteHTML(showOlder ? [...shown, ...CHANGELOG.filter((e) => !shown.includes(e))] : shown, { mode, saved: canContinue, confirming, older }), (root) => {
+      root.querySelector('[data-older]')?.addEventListener('click', () => {
+        showOlder = true;
+        sfx.paper();
+        draw();
+        $('#modal').querySelector(`[data-edition="${shown.length}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      root.querySelectorAll('[data-jump]').forEach((b) =>
+        b.addEventListener('click', () => root.querySelector(`[data-edition="${b.dataset.jump}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })),
+      );
       root.querySelector('[data-close]')?.addEventListener('click', () => {
         sfx.paper();
         onBack();
@@ -119,6 +132,7 @@ function showNews(mode, onBack, entries = CHANGELOG) {
         showSetup();
       });
     });
+  };
   sfx.newspaper();
   draw();
 }
@@ -134,7 +148,7 @@ function persist() {
 /** Arma la partida de práctica para la partida real `r` (que ya tiene `r.tutorial`). */
 function enterPractice(r) {
   real = r;
-  state = G.tutorialGame({ honorific: r.honorific, months: r.maxMonths });
+  state = G.tutorialGame({ honorific: r.honorific, months: r.maxMonths, mayorName: r.mayorName });
   state.tutorial = { ...r.tutorial };
 }
 
@@ -298,45 +312,65 @@ function showSetup(keep = null) {
   const dice = new Rng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
   const startCountry = COUNTRIES[settings.country] ? settings.country : 'co';
   const cultureFor = (c) => cultureOf(COUNTRIES[c]?.culture);
+  // La moneda de la caja inicial y los nombres sorteados siguen al país que esté marcado
+  setCountry(keep?.country || startCountry);
   const defaults = keep || {
     city: randomCityName(dice, cultureFor(startCountry)),
-    honorific: dice.chance(0.5) ? 'alcalde' : 'alcaldesa',
+    honorific: 'alcalde', // el primero de la fila: si no, parece que algo quedó mal marcado
+    mayor: '', // vacío: "Señor Alcalde" a secas, a menos que el jugador escriba su nombre
     months: 24,
     difficulty: 'normal',
     tutorial: !settings.tutorialDone,
     country: startCountry,
     flag: randomFlag(dice),
     slot: 0,
-    crest: makeCrestSpec(dice, {}, ''),
+    crests: crestChoices(dice, 8),
+    crestIdx: 0,
   };
   // v0.6.0: bandera que va armando el jugador. autoName: el último nombre sorteado (si el jugador no lo
   // cambió, al escoger otro país se sortea uno de allá)
-  let flag = { layout: defaults.flag.layout, colors: [...defaults.flag.colors] };
+  let flag = { layout: defaults.flag.layout, colors: [...defaults.flag.colors], crest: !!defaults.flag.crest };
   let slot = defaults.slot;
+  let crests = defaults.crests;
+  let crestIdx = defaults.crestIdx;
   let autoName = keep ? keep.autoName : defaults.city;
+  let autoMayor = keep ? keep.autoMayor : defaults.mayor;
   // Lo que lleve llenado el jugador, para no perderlo si cambia de idioma
   const current = (root) => {
     const f = new FormData(root.querySelector('form'));
     return {
       city: String(f.get('city') || '') || defaults.city,
       honorific: f.get('honorific'),
+      mayor: String(f.get('mayor') ?? ''),
       months: Number(f.get('months')),
       difficulty: f.get('difficulty'),
       tutorial: !!f.get('tutorial'),
       country: f.get('country') || defaults.country,
       flag,
       slot,
-      crest: defaults.crest,
+      crests,
+      crestIdx,
       autoName,
+      autoMayor,
     };
   };
+  // Los escudos para escoger, con los colores de la bandera
+  const tinted = () => crests.map((c) => tintCrest({ ...c }, flag.colors));
   const drawFlag = (root) => {
-    root.querySelector('[data-flag-maker]').innerHTML = flagMakerHTML(flag, slot, tintCrest({ ...defaults.crest }, flag.colors));
+    root.querySelector('[data-flag-maker]').innerHTML = flagMakerHTML(flag, slot, tinted(), crestIdx);
+  };
+  const form = (root) => new FormData(root.querySelector('form'));
+  // Nombre del alcalde: vacío por defecto. Solo el dado pone uno, y si sigue siendo ese (el jugador no
+  // lo cambió) se vuelve a sortear al cambiar el trato o el país, para que cuadre
+  const rerollMayor = (root, force = false) => {
+    const input = root.querySelector('#mayor-name');
+    const she = form(root).get('honorific') === 'alcaldesa';
+    input.placeholder = mayorHint(she);
+    if (!force && !(autoMayor && input.value === autoMayor)) return;
+    input.value = autoMayor = randomMayor(dice, she);
   };
 
-  // La moneda de la caja inicial sigue al país que esté marcado
-  setCountry(defaults.country);
-  openModal('setup', setupHTML(canContinue, { ...defaults, crest: tintCrest({ ...defaults.crest }, flag.colors) }) + `<button class="corner-opt" data-options>${glyph('gear')} ${T('Opciones', 'Options')}</button>`, (root) => {
+  openModal('setup', setupHTML(canContinue, { ...defaults, flag, crests: tinted(), crestIdx }) + `<button class="corner-opt" data-options>${glyph('gear')} ${T('Opciones', 'Options')}</button>`, (root) => {
     root.querySelectorAll('[data-lang]').forEach((b) =>
       b.addEventListener('click', () => {
         const keepNow = current(root);
@@ -354,6 +388,7 @@ function showSetup(keep = null) {
         setCountry(input.value);
         root.querySelectorAll('[data-cash]').forEach((el) => (el.textContent = money(+el.dataset.cash)));
       }
+      if (input.name === 'country' || input.name === 'honorific') rerollMayor(root);
       sfx.click();
     });
     root.querySelector('[data-dice]').addEventListener('click', () => {
@@ -361,12 +396,20 @@ function showSetup(keep = null) {
       root.querySelector('#city-name').value = autoName = randomCityName(dice, cultureFor(c));
       sfx.click();
     });
+    root.querySelector('[data-mayor-dice]').addEventListener('click', () => {
+      rerollMayor(root, true);
+      sfx.click();
+    });
     // Editor de la bandera: diseño, casilla de color y paleta
     root.querySelector('[data-flag-maker]').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.layout) flag.layout = b.dataset.layout;
-      else if (b.dataset.slot) slot = Math.min(+b.dataset.slot, flag.colors.length);
+      else if (b.dataset.slot) {
+        slot = Math.min(+b.dataset.slot, flag.colors.length);
+        // La casilla vacía (+) agrega el tercer color de una vez; después se cambia con la paleta
+        if (slot === flag.colors.length) flag.colors.push(dice.pick(PALETTE.filter((p) => !flag.colors.includes(p.c))).c);
+      }
       else if (b.dataset.color) {
         flag.colors[slot] = b.dataset.color;
         if (slot < 2) slot += 1;
@@ -374,8 +417,15 @@ function showSetup(keep = null) {
         flag.colors = flag.colors.slice(0, 2);
         slot = Math.min(slot, 1);
       } else if ('flagDice' in b.dataset) {
-        flag = randomFlag(dice);
+        flag = { ...randomFlag(dice), crest: flag.crest }; // el escudo se queda como lo dejó
         slot = 0;
+      } else if (b.dataset.crest) {
+        crestIdx = +b.dataset.crest;
+      } else if ('crestDice' in b.dataset) {
+        crests = crestChoices(dice, 8);
+        crestIdx = 0;
+      } else if ('crestToggle' in b.dataset) {
+        flag.crest = !flag.crest;
       } else return;
       sfx.click();
       drawFlag(root);
@@ -395,10 +445,12 @@ function showSetup(keep = null) {
       const s = G.newGame({
         cityName: String(f.get('city') || '').trim() || defaults.city,
         honorific: f.get('honorific'),
+        mayorName: String(f.get('mayor') || '').trim(), // vacío = sin nombre ("Señor Alcalde" a secas)
         months: Number(f.get('months')),
         difficulty: f.get('difficulty'),
         country,
         flag,
+        crest: crests[crestIdx],
       });
       if (f.get('tutorial')) s.tutorial = { step: 0 };
       Save.save(s);

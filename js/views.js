@@ -23,10 +23,20 @@ import { glyph, disasterIcon } from './icons.js';
 import { PROMISES, planStatus, KEPT, BROKEN, PRESS_TOPIC } from './plan.js';
 import { shownOf, issuerOf, invoiceDate, nitOf, MAJORITY, DEAL_CORRUPTION } from './papers.js';
 
-const honor = (state) =>
-  state.honorific === 'alcaldesa'
+// Cómo le escriben al jugador. v0.6.0: con su nombre si lo dio (las partidas de antes no lo tienen)
+const honor = (state) => {
+  const she = state.honorific === 'alcaldesa';
+  const n = state.mayorName ? esc(state.mayorName) : '';
+  const base = she
     ? { title: T('Señora Alcaldesa', 'Madam Mayor'), office: T('Despacho de la Alcaldesa', "Mayor's Office"), sign: T('PARA FIRMA DE LA ALCALDESA', "FOR THE MAYOR'S SIGNATURE") }
     : { title: T('Señor Alcalde', 'Mr. Mayor'), office: T('Despacho del Alcalde', "Mayor's Office"), sign: T('PARA FIRMA DEL ALCALDE', "FOR THE MAYOR'S SIGNATURE") };
+  if (!n) return base;
+  return {
+    ...base,
+    title: T(`${she ? 'Señora Alcaldesa' : 'Señor Alcalde'} ${n}`, `Mayor ${n}`),
+    office: T(`${n}, ${she ? 'Alcaldesa' : 'Alcalde'}`, `${n}, Mayor`),
+  };
+};
 
 const cityHallOf = (name) => T(`Alcaldía de ${name}`, `City Hall of ${name}`);
 const perMonth = () => T('/mes', '/month');
@@ -1080,6 +1090,9 @@ export function creditHTML() {
   return `<span class="credit-v">v${VERSION}</span> · ${T('Creado por', 'Created by')} ${AUTHOR}`;
 }
 
+/** Lo que dice el campo del nombre cuando está vacío. */
+export const mayorHint = (she) => (she ? T('Nombre de la alcaldesa (opcional)', "Mayor's name (optional)") : T('Nombre del alcalde (opcional)', "Mayor's name (optional)"));
+
 export function setupHTML(saved, defaults) {
   const diffs = Object.entries(DIFFICULTIES)
     .map(
@@ -1121,6 +1134,10 @@ export function setupHTML(saved, defaults) {
       <div class="field-row">
         <label class="name-field">${T('Municipio', 'Town')}
           <span class="name-wrap"><input id="city-name" name="city" maxlength="28" value="${esc(defaults.city)}"><button type="button" class="dice" data-dice title="${T('Nombre al azar', 'Random name')}">🎲</button></span></label>
+      </div>
+      <div class="field-row">
+        <label class="name-field">${T('Su nombre', 'Your name')}
+          <span class="name-wrap"><input id="mayor-name" name="mayor" maxlength="40" placeholder="${mayorHint(defaults.honorific === 'alcaldesa')}" value="${esc(defaults.mayor || '')}"><button type="button" class="dice" data-mayor-dice title="${T('Nombre al azar', 'Random name')}">🎲</button></span></label>
         <div class="field-col"><span class="field-label">${T('Trato', 'Title')}</span>
           <div class="pills">
             <label class="pill ${defaults.honorific === 'alcalde' ? 'on' : ''}"><input type="radio" name="honorific" value="alcalde" ${defaults.honorific === 'alcalde' ? 'checked' : ''}><b>${T('Señor Alcalde', 'Mr. Mayor')}</b></label>
@@ -1130,7 +1147,7 @@ export function setupHTML(saved, defaults) {
       <span class="field-label">${T('País', 'Country')}</span>
       <div class="countries">${countryPicker(defaults.country)}</div>
       <span class="field-label">${T('Bandera del municipio', 'Town flag')}</span>
-      <div class="flag-maker" data-flag-maker>${flagMakerHTML(defaults.flag, defaults.slot ?? 0, defaults.crest)}</div>
+      <div class="flag-maker" data-flag-maker>${flagMakerHTML(defaults.flag, defaults.slot ?? 0, defaults.crests, defaults.crestIdx ?? 0)}</div>
       <span class="field-label">${T('Duración del periodo', 'Length of term')}</span>
       <div class="pills">${durs}</div>
       <span class="field-label">${T('Dificultad', 'Difficulty')}</span>
@@ -1154,22 +1171,39 @@ function countryPicker(sel) {
   }).join('');
 }
 
-/** v0.6.0: editor de la bandera del municipio (diseño, hasta 3 colores de la paleta). */
-export function flagMakerHTML(flag, slot, crest) {
+/**
+ * v0.6.0: editor de la bandera del municipio: hasta 3 colores de la paleta, el diseño (cada botón es la
+ * bandera en miniatura con los colores escogidos) y el escudo del municipio (que sale en las cartas y,
+ * si el jugador quiere, en la bandera). crests: los escudos para escoger, ya teñidos.
+ */
+export function flagMakerHTML(flag, slot, crests, crestIdx) {
+  const crest = crests[crestIdx];
   const slots = [0, 1, 2]
     .map((i) => {
       const c = flag.colors[i];
-      const label = c ? tr(PALETTE.find((p) => p.c === c)?.name || '') : T('Sin tercer color', 'No third color');
+      const label = c ? tr(PALETTE.find((p) => p.c === c)?.name || '') : T('Agregar un tercer color', 'Add a third color');
       return `<button type="button" class="fm-slot ${i === slot ? 'on' : ''} ${c ? '' : 'empty'}" data-slot="${i}" style="${c ? `background:${c}` : ''}" title="${esc(label)}" aria-label="${T(`Color ${i + 1}`, `Color ${i + 1}`)}: ${esc(label)}">${c ? '' : '+'}</button>`;
     })
     .join('');
-  return `<div class="fm-preview">${flagSVG(flag, { w: 132, crest })}</div>
-    <div class="fm-controls">
-      <div class="fm-row">${LAYOUTS.map((l) => `<button type="button" class="pill fm-layout ${l.id === flag.layout ? 'on' : ''}" data-layout="${l.id}"><b>${tr(l.name)}</b></button>`).join('')}
-        <button type="button" class="dice" data-flag-dice title="${T('Bandera al azar', 'Random flag')}">🎲</button></div>
-      <div class="fm-row"><span class="fm-slots">${slots}</span>${flag.colors.length > 2 ? `<button type="button" class="fm-drop" data-drop title="${T('Quitar el tercer color', 'Remove the third color')}">✕ ${T('3.er color', '3rd color')}</button>` : ''}</div>
-      <div class="fm-palette">${PALETTE.map((p) => `<button type="button" class="fm-sw" data-color="${p.c}" style="background:${p.c}" title="${esc(tr(p.name))}" aria-label="${esc(tr(p.name))}"></button>`).join('')}</div>
-    </div>`;
+  const designs = LAYOUTS.map(
+    (l) => `<button type="button" class="fm-design ${l.id === flag.layout ? 'on' : ''}" data-layout="${l.id}" title="${esc(tr(l.name))}" aria-label="${esc(tr(l.name))}">${flagSVG({ ...flag, layout: l.id, crest: false }, { w: 48 })}</button>`,
+  ).join('');
+  const crestBtns = crests
+    .map((c, i) => `<button type="button" class="fm-crest ${i === crestIdx ? 'on' : ''}" data-crest="${i}" aria-label="${T(`Escudo ${i + 1}`, `Crest ${i + 1}`)}">${crestSVG(c, { size: 30 })}</button>`)
+    .join('');
+  return `<div class="fm-top">
+      <div class="fm-preview">${flagSVG(flag, { w: 150, crest })}</div>
+      <div class="fm-controls">
+        <div class="fm-row"><span class="fm-sub">${T('Colores', 'Colors')}</span><span class="fm-slots">${slots}</span>${flag.colors.length > 2 ? `<button type="button" class="fm-drop" data-drop title="${T('Quitar el tercer color', 'Remove the third color')}">✕ ${T('3.er color', '3rd color')}</button>` : ''}
+          <button type="button" class="dice" data-flag-dice title="${T('Bandera al azar', 'Random flag')}">🎲</button></div>
+        <div class="fm-palette">${PALETTE.map((p) => `<button type="button" class="fm-sw" data-color="${p.c}" style="background:${p.c}" title="${esc(tr(p.name))}" aria-label="${esc(tr(p.name))}"></button>`).join('')}</div>
+      </div>
+    </div>
+    <div class="fm-sub">${T('Diseño', 'Design')}</div>
+    <div class="fm-designs">${designs}</div>
+    <div class="fm-sub">${T('Escudo del municipio', 'Town crest')} <small>${T('(sale en las cartas)', '(it goes on your letters)')}</small></div>
+    <div class="fm-crests">${crestBtns}<button type="button" class="dice" data-crest-dice title="${T('Otros escudos', 'Other crests')}">🎲</button>
+      <button type="button" class="pill fm-oncrest ${flag.crest ? 'on' : ''}" data-crest-toggle aria-pressed="${flag.crest ? 'true' : 'false'}"><b>${flag.crest ? '✓ ' : ''}${T('En la bandera', 'On the flag')}</b></button></div>`;
 }
 
 export function optionsHTML(settings, inGame) {
@@ -1214,11 +1248,18 @@ export function optionsHTML(settings, inGame) {
  * opts.saved: partida guardada que se puede continuar (solo en 'update')
  * opts.confirming: está confirmando que quiere empezar de cero
  */
-export function gazetteHTML(entries, { mode = 'browse', saved = null, confirming = false } = {}) {
+export function gazetteHTML(entries, { mode = 'browse', saved = null, confirming = false, older = [] } = {}) {
   const latest = entries[0];
+  // Índice por versión cuando hay varias ediciones; 'older': las que no se muestran (botón para verlas)
+  const index = entries.length > 2
+    ? `<nav class="gz-index" aria-label="${T('Ediciones', 'Editions')}">${entries.map((e, i) => `<button type="button" data-jump="${i}" title="${esc(tr(e.title))}">v${e.version}</button>`).join('')}</nav>`
+    : '';
+  const more = older.length
+    ? `<div class="gz-more"><button type="button" class="btn" data-older>${glyph('news')} ${T(`Ver ediciones anteriores (v${older[older.length - 1].version} a v${older[0].version})`, `See earlier editions (v${older[older.length - 1].version} to v${older[0].version})`)}</button></div>`
+    : '';
   const editions = entries
     .map(
-      (e, i) => `<section class="gz-edition ${i ? 'older' : ''}">
+      (e, i) => `<section class="gz-edition ${i ? 'older' : ''}" data-edition="${i}">
         <h2 class="gz-title"><span>v${e.version}</span> ${esc(tr(e.title))}</h2>
         <p class="gz-lead">${esc(tr(e.lead))}</p>
         <ul class="gz-items">${e.items
@@ -1239,8 +1280,8 @@ export function gazetteHTML(entries, { mode = 'browse', saved = null, confirming
   } else if (saved) {
     foot = `<div class="gz-save"><b>💾 ${T('Su partida guardada sigue intacta', 'Your saved game is safe')}</b>
         <p>${T(
-          `Puede seguir en ${esc(saved.cityName)} con esta versión: le llegarán las ofertas de crédito, el plan de salvamento y los movimientos del mercado, pero sus bancos conservan las condiciones de siempre. Para estrenar todo, empiece una gestión nueva.`,
-          `You can keep playing in ${esc(saved.cityName)} with this version: you'll get the loan offers, the bailout plan and the market moves, but your banks keep their usual terms. To try everything, start a new term.`,
+          `Puede seguir en ${esc(saved.cityName)} con esta versión. Algunas novedades solo llegan en las partidas nuevas: para estrenar todo, empiece una gestión nueva.`,
+          `You can keep playing in ${esc(saved.cityName)} with this version. Some of the new features only come with new games: to try everything, start a new term.`,
         )}</p></div>
       <div class="title-actions"><button class="btn-sign" data-continue>${T(
         `Continuar en ${esc(saved.cityName)} · mes ${saved.month} de ${saved.maxMonths}`,
@@ -1256,7 +1297,9 @@ export function gazetteHTML(entries, { mode = 'browse', saved = null, confirming
       <h1>${T('Gaceta Municipal', 'Municipal Gazette')}</h1>
       <div class="np-sub">${mode === 'update' ? T('Novedades del despacho: llegó una versión nueva', 'News from the office: a new version has arrived') : T('Todas las novedades del despacho', 'Everything new at the office')}</div>
     </header>
+    ${index}
     ${editions}
+    ${more}
     <div class="np-foot gz-foot">${foot}</div>
   </div>`;
 }
@@ -1296,6 +1339,7 @@ export function endingHTML(state) {
     <p>${esc(tr(s.text))}</p>
     ${promisesEnding(state)}
     <dl class="summary">
+      ${state.mayorName ? `<dt>${state.honorific === 'alcaldesa' ? T('Alcaldesa', 'Mayor') : T('Alcalde', 'Mayor')}</dt><dd>${esc(state.mayorName)} · ${esc(state.cityName)}</dd>` : ''}
       <dt>${T('Dificultad', 'Difficulty')}</dt><dd>${tr(DIFFICULTIES[state.difficulty].label)}</dd>
       <dt>${T('Meses de gobierno', 'Months in office')}</dt><dd>${Math.min(state.month - 1, state.maxMonths)} ${T('de', 'of')} ${state.maxMonths}</dd>
       <dt>${T('Población final', 'Final population')}</dt><dd>${num(state.pop)}</dd>

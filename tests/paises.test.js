@@ -8,7 +8,8 @@ import { COUNTRIES, COUNTRY_IDS, setCountry, I, biomeOf } from '../js/data/count
 import { cultureOf } from '../js/data/names.js';
 import { renderDoc, containerHTML, reportHTML, directoryHTML, endingHTML, nameplateHTML, planPanelHTML, pressHTML, emergencyHTML, ribbonHTML } from '../js/views.js';
 import { SCENE_IDS, sceneFor, pressCrowdSVG } from '../js/cinema.js';
-import { flagSVG, countryFlagSVG, flagOf } from '../js/flags.js';
+import { flagSVG, countryFlagSVG, flagOf, LAYOUTS, normFlag } from '../js/flags.js';
+import { crestChoices, crestSVG } from '../js/crest.js';
 import { money } from '../js/format.js';
 import { setLang, tr } from '../js/i18n.js';
 import { Rng } from '../js/rng.js';
@@ -73,7 +74,11 @@ const look = (id, label, f) => {
 const results = {};
 for (const id of COUNTRY_IDS) {
   for (let g = 0; g < 2; g++) {
-    const s = newGame({ seed: 4100 + g * 17 + COUNTRY_IDS.indexOf(id), months: 24, country: id, flag: { layout: ['h', 'v', 'crest'][g % 3], colors: ['#1f4a9a', '#f3efe4', '#b8312f'] } });
+    const k = COUNTRY_IDS.indexOf(id) * 2 + g;
+    const pick = crestChoices(new Rng(k + 1), 8)[k % 8];
+    const s = newGame({ seed: 4100 + g * 17 + COUNTRY_IDS.indexOf(id), months: 24, country: id, mayorName: g ? 'Ana Torres' : '', honorific: g ? 'alcaldesa' : 'alcalde', crest: pick, flag: { layout: LAYOUTS[k % LAYOUTS.length].id, colors: ['#1f4a9a', '#f3efe4', '#b8312f'].slice(0, 2 + g), crest: !!g } });
+    assert(s.crest.shape === pick.shape && s.crest.division === pick.division && s.crest.charges[0] === pick.charges[0], `${id}: no se usa el escudo escogido`);
+    assert(g ? s.mayorName === 'Ana Torres' && s.flagCrest : !('mayorName' in s) && !s.flagCrest, `${id}: nombre o escudo en la bandera mal guardados`);
     assert(s.country === id, `${id}: la partida no guarda el país`);
     assert(biomeOf(s.map.biome) && COUNTRIES[id].biomes[s.map.biome], `${id}: bioma ${s.map.biome} no es de este país`);
     const r = new Rng(9 + g);
@@ -131,7 +136,22 @@ for (const id of COUNTRY_IDS) {
 }
 setCountry('co');
 
-// 3. Balance: ningún país es mucho más fácil o más difícil (mismo bot, mismas semillas)
+// 3. Banderas: todos los diseños con 2 y 3 colores, con y sin escudo; las partidas de antes
+const spec = crestChoices(new Rng(5), 8);
+assert(spec.length === 8 && new Set(spec.map((c) => `${c.division}|${c.charges[0]}`)).size === 8, 'los escudos para escoger se repiten');
+for (const c of spec) assert(crestSVG(c, { size: 30 }).includes('<path'), 'escudo vacío');
+for (const l of LAYOUTS) {
+  for (const colors of [['#b8312f', '#f3efe4'], ['#1f4a9a', '#e7c43a', '#2f7a3d']]) {
+    for (const crest of [false, true]) {
+      const svg = flagSVG({ layout: l.id, colors, crest }, { crest: spec[0] });
+      assert(colors.every((c) => svg.includes(c)), `bandera ${l.id} con ${colors.length} colores: no usa todos`);
+      assert(crest === /<svg x=/.test(svg), `bandera ${l.id}: escudo ${crest ? 'falta' : 'sobra'}`);
+    }
+  }
+}
+assert(normFlag({ layout: 'crest', colors: ['#000', '#fff'] }).crest && flagOf({ flag: ['#000', '#fff'] }).layout === 'h', 'las banderas de antes no se leen');
+
+// 4. Balance: ningún país es mucho más fácil o más difícil (mismo bot, mismas semillas)
 const N = 80;
 const rate = {};
 for (const id of COUNTRY_IDS) {

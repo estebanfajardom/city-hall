@@ -47,6 +47,29 @@ export function makeCrestSpec(rng, features = {}, motto = 'Labor omnia vincit') 
   };
 }
 
+/**
+ * v0.6.0: escudos para escoger en el inicio. Salen distintos entre sí (forma, partición y figura
+ * principal); la partida usa la forma, la partición, las figuras y la corona del que escoja el jugador.
+ */
+const FEATURES = ['coastal', 'river', 'mountains', 'mineral', 'fertile', 'forest'];
+export function crestChoices(rng, n = 8) {
+  const out = [];
+  const seen = new Set();
+  for (let tries = 0; out.length < n && tries < 200; tries++) {
+    const features = Object.fromEntries(rng.shuffle(FEATURES).slice(0, rng.int(1, 2)).map((f) => [f, true]));
+    const spec = makeCrestSpec(rng, features, '');
+    spec.shape = SHAPES[out.length % SHAPES.length];
+    const key = `${spec.division}|${spec.charges[0]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(spec);
+  }
+  return out;
+}
+
+/** Lo que el jugador escoge de un escudo (los colores salen de la bandera y el lema, del municipio). */
+export const crestDesign = (spec) => ({ shape: spec.shape, division: spec.division, charges: [...spec.charges], crown: spec.crown });
+
 const SHIELD = {
   iberico: 'M14,12 H86 V64 A36,40 0 0 1 14,64 Z',
   frances: 'M14,12 H86 V78 Q86,94 50,108 Q14,94 14,78 Z',
