@@ -54,6 +54,14 @@ export const CHANGELOG = [
         },
       },
       {
+        icon: 'bank',
+        title: { es: 'Suena el teléfono', en: 'The phone rings' },
+        text: {
+          es: 'Cuando llega una oferta de crédito o el plan de salvamento, el teléfono del Despacho timbra (y el botón de bancos se ilumina). Conteste para saber quién llama; la propuesta, con su letra pequeña, sigue esperándolo en la bandeja. Sin timbre, el teléfono y el botón lo comunican con los bancos, igual que siempre.',
+          en: 'When a loan offer or the bailout plan arrives, the Office phone rings (and the banks button lights up). Answer to hear who is calling; the proposal, fine print included, is still waiting in your inbox. When it isn\'t ringing, the phone and the button put you through to the banks, as always.',
+        },
+      },
+      {
         icon: 'news',
         title: { es: 'La Gaceta, completa', en: 'The full Gazette' },
         text: {

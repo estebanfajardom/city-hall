@@ -551,7 +551,7 @@ function bindOnce() {
     const b = e.target.closest('[data-open]');
     if (!b || !state) return;
     sfx.click();
-    if (b.dataset.open === 'bank') openBank();
+    if (b.dataset.open === 'bank') answerPhone() || openBank();
     else if (b.dataset.open === 'options') showOptions(true);
     else if (b.dataset.open === 'map') toggleMap();
     else if (b.dataset.open === 'plan') showPlan();
@@ -586,10 +586,10 @@ function bindOnce() {
     }
   });
   $('#room').addEventListener('click', (e) => {
-    if (state && e.target.closest('#phone')) openBank();
+    if (state && e.target.closest('#phone')) answerPhone() || openBank();
   });
   $('#room').addEventListener('keydown', (e) => {
-    if (state && e.target.closest('#phone') && (e.key === 'Enter' || e.key === ' ')) openBank();
+    if (state && e.target.closest('#phone') && (e.key === 'Enter' || e.key === ' ')) answerPhone() || openBank();
   });
 
   const holder = $('#doc-holder');
@@ -1185,10 +1185,70 @@ function renderLedger() {
     ).replace('<div class="stat', `<div title="${wasteTip(state, b)}" class="stat`),
     `<div class="ledger-btns">
       <button class="icon-btn map-btn" data-open="map" title="${T('Plano del municipio', 'Town map')}" aria-label="${T('Plano', 'Map')}">${glyph('map')}</button>
-      <button class="icon-btn" data-open="bank" title="${T('Bancos', 'Banks')}" aria-label="${T('Bancos', 'Banks')}">${glyph('bank')}</button>
+      <button class="icon-btn" data-open="bank" title="${T('Bancos (también puede llamar por el teléfono del despacho)', 'Banks (you can also call from the office phone)')}" aria-label="${T('Bancos', 'Banks')}">${glyph('bank')}</button>
       ${state.papers ? `<button class="icon-btn" data-open="directory" title="${T('Directorio de firmas y sellos', 'Directory of signatures and seals')}" aria-label="${T('Directorio', 'Directory')}">${glyph('directory')}</button>` : ''}
       <button class="icon-btn" data-open="options" title="${T('Opciones y menú', 'Options and menu')}" aria-label="${T('Opciones', 'Options')}">${glyph('gear')}</button></div>`,
   ].join('');
+  updatePhone();
+}
+
+// ---------------------------------------------------------------------------
+// v0.6.0: el teléfono suena cuando llega a la bandeja una oferta de crédito o el plan de salvamento.
+// Contestar (el teléfono o el botón de bancos mientras suena) solo avisa: la oferta está en la bandeja,
+// con su letra pequeña. Sin timbre, los dos abren los bancos. En el recorrido guiado no suena.
+// ---------------------------------------------------------------------------
+let ringTimer = null;
+let rangFor = null;
+const caller = () => (state && !state.status && !state.tutorial ? state.inbox.find((d) => (d.kind === 'loanoffer' || d.kind === 'rescue') && !d.called) : null);
+
+function updatePhone() {
+  const doc = caller();
+  $('#phone')?.classList.toggle('ringing', !!doc);
+  document.querySelectorAll('#ledger .icon-btn[data-open="bank"]').forEach((b) => {
+    b.classList.toggle('ringing', !!doc);
+    if (doc) b.title = T('Está sonando el teléfono: contestar', 'The phone is ringing: answer it');
+  });
+  if (!doc) {
+    clearInterval(ringTimer);
+    ringTimer = null;
+    return;
+  }
+  if (rangFor === doc.id) return;
+  // Tres timbres y ya; después solo se ve vibrar
+  rangFor = doc.id;
+  clearInterval(ringTimer);
+  let n = 1;
+  sfx.phone();
+  ringTimer = setInterval(() => {
+    if (n++ >= 3 || !caller()) {
+      clearInterval(ringTimer);
+      ringTimer = null;
+      return;
+    }
+    sfx.phone();
+  }, 2200);
+}
+
+/** Contesta si está sonando. Devuelve false si no había llamada (entonces se abren los bancos). */
+function answerPhone() {
+  const doc = caller();
+  if (!doc) return false;
+  doc.called = true;
+  persist();
+  sfx.click();
+  if (doc.kind === 'rescue') {
+    toast(T(
+      `«Le hablamos de la Dirección de Apoyo Fiscal (${I('ministry')}). Le enviamos un plan de salvamento: está en su bandeja. Léalo con calma.»`,
+      `"This is the Fiscal Support Office (${I('ministry')}). We've sent you a bailout plan: it's in your inbox. Read it carefully."`,
+    ), 'phone-call', 7000);
+  } else {
+    toast(T(
+      `«Buenos días, le habla el gerente de ${doc.lender}. Le acabo de dejar en la bandeja un crédito preaprobado. ¡Condiciones que no va a ver en otra parte!»`,
+      `"Good morning, this is the manager at ${doc.lender}. I've just left a pre-approved loan in your inbox. Terms you won't find anywhere else!"`,
+    ), 'phone-call', 7000);
+  }
+  updatePhone();
+  return true;
 }
 
 // v0.8: avance del Plan de Desarrollo (abre el panel de promesas)
@@ -1352,6 +1412,7 @@ function renderTools() {
     <div class="tray-count">${n ? T(`${n} pendiente${n > 1 ? 's' : ''}`, `${n} pending`) : T('Vacía', 'Empty')}</div>`;
 
   renderActions();
+  updatePhone();
 
   const sheets = Array.from({ length: Math.min(state.outbox, 5) }, (_, i) => `<i style="--i:${i}"></i>`).join('');
   $('#outbox').innerHTML = `<div class="tray-label">${T('Salida', 'Outbox')}</div>
@@ -1585,11 +1646,11 @@ function showEnding() {
   );
 }
 
-function toast(text, tone = '') {
+function toast(text, tone = '', ms = 3800) {
   const el = document.createElement('div');
   el.className = `toast ${tone}`;
   el.textContent = text;
   $('#toasts').appendChild(el);
-  setTimeout(() => el.classList.add('out'), 3800);
-  setTimeout(() => el.remove(), 4300);
+  setTimeout(() => el.classList.add('out'), ms);
+  setTimeout(() => el.remove(), ms + 500);
 }

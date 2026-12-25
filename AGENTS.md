@@ -743,6 +743,11 @@ todos, minijuegos usables con el dedo y reloj que se pueda apagar en Opciones, b
   X" / "Mayor X"), en el "Para:" de los memorandos, en la carta de bienvenida, en la posesión, en la
   medalla y en el final. Vacío o partidas viejas = "Señor Alcalde" a secas. **No se manda a la
   analítica.** El trato arranca siempre en "Señor Alcalde" (el primero de la fila).
+- **Teléfono** (`updatePhone`/`answerPhone` en ui.js): el teléfono del despacho, el botón de bancos y la
+  tarjeta de Deuda abren la misma ventana de bancos. Desde la v0.6.0 el teléfono timbra (3 timbres, luego
+  solo vibra; el botón de bancos lleva un punto rojo) cuando hay en la bandeja una oferta de crédito o un
+  plan de salvamento sin contestar (`doc.called`). Contestar (teléfono o botón) muestra un aviso con quién
+  llama y nada más: la oferta sigue siendo un documento con letra pequeña. No suena en el recorrido.
 - **Gaceta**: al llegar una versión nueva se ven solo sus notas y un botón "Ver ediciones anteriores";
   con varias ediciones hay un índice por versión arriba. Desde Opciones → Novedades se ven todas.
 - **Cinemáticas** (`js/cinema.js` + `playScene` en ui.js): posesión (al empezar, no en el tutorial),
