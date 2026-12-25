@@ -5,6 +5,57 @@
 // Tono: el de un periódico oficial con humor, tratando al jugador de "usted". Todo en es y en.
 export const CHANGELOG = [
   {
+    version: '0.6.0',
+    date: { es: 'Diciembre de 2026', en: 'December 2026' },
+    title: { es: 'Banderas, países y ceremonias', en: 'Flags, countries and ceremonies' },
+    lead: {
+      es: 'Su municipio ya no tiene que quedar en Colombia, y su bandera la diseña usted. Además, los momentos grandes del periodo ahora se ven: de la posesión a la condecoración… o a la celda.',
+      en: 'Your town no longer has to be in Colombia, and you design its flag. Plus, the big moments of your term now play out on screen: from swearing-in to the medal… or to the cell.',
+    },
+    items: [
+      {
+        icon: 'map',
+        title: { es: 'Escoja el país', en: 'Pick the country' },
+        text: {
+          es: 'Colombia, México, Argentina, Chile, Perú, España, Estados Unidos, Brasil o una Unión Europea genérica. Cambian las instituciones que lo vigilan, el Concejo, la moneda, los nombres de la gente y de las empresas, y también la tierra: no hay páramos en la Pampa ni huracanes en los Alpes.',
+          en: 'Colombia, Mexico, Argentina, Chile, Peru, Spain, the United States, Brazil or a generic European Union. The watchdogs, the council, the currency, the names of people and companies all change, and so does the land: no páramos on the Pampas, no hurricanes in the Alps.',
+        },
+      },
+      {
+        icon: 'pin',
+        title: { es: 'La bandera del municipio', en: 'Your town flag' },
+        text: {
+          es: 'Al empezar, escoja dos o tres colores y el diseño: franjas horizontales, verticales o con el escudo. Esos colores salen en la bandera del Despacho, en la cinta de las inauguraciones, en la banda de la posesión y en la medalla final.',
+          en: 'When you start, pick two or three colors and a design: horizontal stripes, vertical stripes or with the coat of arms. Those colors show up on the Office flag, the inauguration ribbon, the swearing-in sash and the final medal.',
+        },
+      },
+      {
+        icon: 'ballot',
+        title: { es: 'Cinemáticas', en: 'Cutscenes' },
+        text: {
+          es: 'En primera persona: la posesión, el día que abren una investigación, la captura, la llamada tres años después, la destitución, la quiebra, la revocatoria, la derrota y, si le va bien, la condecoración al mérito cívico. Se pueden saltar.',
+          en: 'In first person: the swearing-in, the day an investigation opens, the arrest, the knock three years later, removal from office, bankruptcy, the recall, defeat and, if it goes well, the civic merit medal. You can skip them.',
+        },
+      },
+      {
+        icon: 'mic',
+        title: { es: 'La prensa, en persona', en: 'The press, in person' },
+        text: {
+          es: 'En las ruedas de prensa ahora hay periodistas con micrófonos y flashes encima de cada pregunta.',
+          en: 'Press conferences now have reporters, microphones and camera flashes above every question.',
+        },
+      },
+      {
+        icon: 'trash',
+        title: { es: 'Fe de erratas', en: 'Corrections' },
+        text: {
+          es: 'La energía se lee como la basura: primero lo que se usa y después lo que hay (104 / 132 MW). La tarjeta de la basura dice cuánto sobra, y al pasarle el cursor explica el vertedero viejo y cuántos meses le quedan.',
+          en: 'Energy now reads like garbage: what you use first, then what you have (104 / 132 MW). The garbage card says how much room is left, and hovering over it explains the old dump and how many months it has left.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.5.0',
     date: { es: 'Diciembre de 2026', en: 'December 2026' },
     title: { es: 'Tierra, riesgo y papeles', en: 'Land, risk and paperwork' },

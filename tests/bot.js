@@ -14,7 +14,7 @@ import { computeBalance } from '../js/economy.js';
 import { Rng } from '../js/rng.js';
 
 export function playBot(seed, policy, difficulty = 'normal', months = 24, biome = undefined) {
-  const s = newGame({ seed, difficulty, months, biome });
+  const s = newGame({ seed, difficulty, months, biome, country: policy.country }); // v0.6.0: policy.country
   if (policy.noDisaster && s.risk) s.risk.kind = null; // para medir cuánto pesa el desastre
   if (policy.noPlan) delete s.plan; // sin plan de desarrollo, inauguraciones ni prensa (v0.8)
   if (policy.noPlan) s.inbox = s.inbox.filter((d) => d.kind !== 'plan');

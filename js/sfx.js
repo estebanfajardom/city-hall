@@ -131,4 +131,92 @@ export const sfx = {
   nope() {
     this.play((a, t) => tone(a, 'triangle', 220, 160, 0.18, 0.08, t));
   },
+
+  // --- Cinemáticas (v0.6.0) ---------------------------------------------------
+  // Aplausos: muchos golpecitos de ruido
+  applause() {
+    this.play((a, t) => {
+      for (let i = 0; i < 46; i++) noise(a, 0.05, 'bandpass', 1400 + Math.random() * 1800, 1.2, 0.05 + Math.random() * 0.04, t + Math.random() * 2.2, 0.002);
+    });
+  },
+  // Ovación: rumor que crece y aplausos
+  cheer() {
+    this.play((a, t) => {
+      noise(a, 2.2, 'bandpass', 700, 0.5, 0.09, t, 0.5);
+      for (let i = 0; i < 30; i++) noise(a, 0.05, 'bandpass', 1600 + Math.random() * 1500, 1.2, 0.05, t + 0.3 + Math.random() * 1.8, 0.002);
+    });
+  },
+  // Coro de protesta: pulsos graves de voces
+  chant() {
+    this.play((a, t) => {
+      for (let i = 0; i < 6; i++) noise(a, 0.32, 'bandpass', 520, 1.4, 0.1, t + i * 0.7, 0.06);
+    });
+  },
+  // Obturador de cámara
+  shutter() {
+    this.play((a, t) => {
+      noise(a, 0.03, 'highpass', 3000, 0.7, 0.12, t, 0.001);
+      noise(a, 0.04, 'highpass', 2200, 0.7, 0.08, t + 0.06, 0.001);
+    });
+  },
+  // Golpe seco sobre madera
+  thud() {
+    this.play((a, t) => {
+      tone(a, 'sine', 120, 50, 0.22, 0.5, t);
+      noise(a, 0.08, 'lowpass', 600, 0.7, 0.2, t);
+    });
+  },
+  // Reja de metal que se cierra
+  clang() {
+    this.play((a, t) => {
+      for (const f of [310, 467, 733, 1120]) tone(a, 'triangle', f, f * 0.97, 1.4, 0.05, t);
+      noise(a, 0.1, 'bandpass', 2500, 0.8, 0.2, t, 0.001);
+    });
+  },
+  // Paso en un pasillo
+  step() {
+    this.play((a, t) => {
+      tone(a, 'sine', 90, 55, 0.09, 0.25, t);
+      noise(a, 0.05, 'bandpass', 1800, 1, 0.05, t, 0.002);
+    });
+  },
+  // Llaves
+  keys() {
+    this.play((a, t) => {
+      for (let i = 0; i < 7; i++) tone(a, 'sine', 3200 + Math.random() * 2400, 3000, 0.07, 0.03, t + i * 0.07 + Math.random() * 0.03);
+    });
+  },
+  // Golpes en la puerta
+  knock() {
+    this.play((a, t) => {
+      tone(a, 'sine', 160, 90, 0.08, 0.45, t);
+      noise(a, 0.05, 'lowpass', 900, 0.8, 0.2, t, 0.001);
+    });
+  },
+  // Placa de metal que cae al piso
+  clatter() {
+    this.play((a, t) => {
+      for (const [dt, f] of [[0, 1800], [0.14, 2300], [0.24, 1600], [0.31, 2100]]) {
+        tone(a, 'triangle', f, f * 0.9, 0.18, 0.05, t + dt);
+        noise(a, 0.04, 'highpass', 2600, 0.8, 0.08, t + dt, 0.001);
+      }
+    });
+  },
+  // Bisagra que rechina (la caja fuerte)
+  creak() {
+    this.play((a, t) => tone(a, 'sawtooth', 180, 120, 0.9, 0.03, t));
+  },
+  // Tablero de resultados
+  tick() {
+    this.play((a, t) => {
+      for (let i = 0; i < 8; i++) tone(a, 'square', 1500, 1500, 0.02, 0.02, t + i * 0.16);
+    });
+  },
+  // Pólvora: silbido que sube y estallido
+  firework() {
+    this.play((a, t) => {
+      tone(a, 'sine', 500, 1800, 0.5, 0.03, t);
+      noise(a, 0.6, 'lowpass', 1200, 0.6, 0.3, t + 0.5, 0.003);
+    });
+  },
 };

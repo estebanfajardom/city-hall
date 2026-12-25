@@ -1,7 +1,7 @@
 // Crédito público: bancos de la partida, semáforo de endeudamiento y cotizaciones.
 // Sin DOM. Ver la explicación de cada producto en data/banks.js.
 import { BANK_TYPES } from './data/banks.js';
-import { BANK_NAMES } from './data/names.js';
+import { bankNames } from './data/names.js';
 import { computeBalance } from './economy.js';
 import { monthlyRate, schedule } from './finance.js';
 import { T } from './i18n.js';
@@ -25,7 +25,7 @@ export function generateBanks(rng, traits = null) {
     const bank = {
       id: type,
       type,
-      name: rng.pick(BANK_NAMES[type]),
+      name: rng.pick(bankNames(type)),
       spread: round1(rng.range(t.spread[0], t.spread[1])),
       cap: t.capFixed ? Math.round(rng.range(t.capFixed[0], t.capFixed[1]) / 1000) * 1000 : null,
       capIncome: t.capIncome ? round2(rng.range(t.capIncome[0], t.capIncome[1])) : null,

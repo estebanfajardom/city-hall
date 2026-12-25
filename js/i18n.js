@@ -20,9 +20,17 @@ export function setLang(l) {
 export const T = (es, en) => (lang === 'en' ? en : es);
 export const pick = (l, es, en) => (l === 'en' ? en : es);
 
+// v0.6.0: los textos de datos pueden traer marcas del país ({council}, {Prosecutor}, $8.000) que
+// data/countries.js reemplaza con las instituciones y la moneda de la partida.
+let filter = null;
+export const setTextFilter = (f) => (filter = f);
+
 export function tr(v, l = lang) {
   if (v == null) return '';
-  if (typeof v === 'object' && ('es' in v || 'en' in v)) return v[l] ?? v.es ?? '';
+  if (typeof v === 'object' && ('es' in v || 'en' in v)) {
+    const s = v[l] ?? v.es ?? '';
+    return filter && typeof s === 'string' ? filter(s, l) : s;
+  }
   return v;
 }
 

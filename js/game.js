@@ -5,11 +5,13 @@ import { Rng } from './rng.js';
 import { generateMap, tileAt, sectorName, isBuildable } from './map.js';
 import { BUILDINGS, evaluateSite } from './data/buildings.js';
 import { NEIGHBOR_TYPES } from './data/cities.js';
-import { BIOMES, pickBiome } from './data/biomes.js';
+import { pickBiome } from './data/biomes.js';
+import { setCountry, useCountry, biomeOf, countryBiomes, I, Icap, country } from './data/countries.js';
 import { POLICIES } from './data/policies.js';
 import { DIFFICULTIES } from './data/difficulty.js';
-import { person, companyName, NEIGHBOR_NAMES, MOTTOS } from './data/names.js';
+import { person, companyName, neighborNames, mottos } from './data/names.js';
 import { makeCrestSpec, flagColors } from './crest.js';
+import { tintCrest } from './flags.js';
 import { simulateMonth, applyEffects, clamp } from './economy.js';
 import { generateMonthDocs, scheduleTradeReply, scheduleContractorReply, tutorialOffer, tutorialBribe, disasterDocs } from './documents.js';
 import { planRisk, startEmergency, resolveEmergency, rebuild, DISASTERS } from './risk.js';
@@ -60,19 +62,26 @@ function mapFeatures(map) {
  */
 export function newGame(options = {}) {
   const { cityName = 'San Aurelio', difficulty = 'normal', months = 24, honorific = 'alcalde', seed = randomSeed() } = options;
+  // v0.6.0: país (instituciones, nombres, moneda y tipos de municipio). El tutorial es Colombia.
+  const country = options.classic ? 'co' : options.country || 'co';
+  setCountry(country);
   const rng = new Rng(seed);
   const rules = { key: difficulty, ...DIFFICULTIES[difficulty] };
-  const biome = options.classic ? null : options.biome || pickBiome(new Rng((seed ^ 0xb10e) >>> 0));
+  const bRng = new Rng((seed ^ 0xb10e) >>> 0);
+  const biome = options.classic ? null : options.biome || (country === 'co' ? pickBiome(bRng) : bRng.weighted(countryBiomes(country)));
   const map = generateMap(rng, biome);
-  const crest = makeCrestSpec(rng, mapFeatures(map), rng.pick(MOTTOS));
+  const crest = makeCrestSpec(rng, mapFeatures(map), rng.pick(mottos()));
+  // v0.6.0: bandera diseñada por el jugador; el escudo toma sus colores para que combinen
+  const flag = options.flag?.colors?.length >= 2 ? { layout: options.flag.layout || 'h', colors: options.flag.colors.slice(0, 3) } : null;
+  if (flag) tintCrest(crest, flag.colors);
 
   // Vecinos: los tres de siempre, o (v0.6) los que tocan según la geografía
-  const neighborIds = biome ? BIOMES[biome].neighbors(map) : Object.keys(NEIGHBOR_TYPES).slice(0, 3);
+  const neighborIds = biome ? biomeOf(biome).neighbors(map) : Object.keys(NEIGHBOR_TYPES).slice(0, 3);
   const neighbors = {};
   for (const id of neighborIds) {
     const t = NEIGHBOR_TYPES[id];
     const mayor = person(rng);
-    neighbors[id] = { id, archetype: id, name: rng.pick(NEIGHBOR_NAMES[id]), mayor, crest: makeCrestSpec(rng, t.features, rng.pick(MOTTOS)) };
+    neighbors[id] = { id, archetype: id, name: rng.pick(neighborNames(id)), mayor, crest: makeCrestSpec(rng, t.features, rng.pick(mottos())) };
   }
 
   const contractors = [];
@@ -89,6 +98,7 @@ export function newGame(options = {}) {
     version: SAVE_VERSION,
     seed,
     rngState: 0,
+    country,
     cityName,
     honorific,
     difficulty,
@@ -107,7 +117,8 @@ export function newGame(options = {}) {
     baseEnergy: rng.int(52, 58),
     map,
     crest,
-    flag: flagColors(crest),
+    flag: flag ? flag.colors : flagColors(crest),
+    flagLayout: flag ? flag.layout : 'h',
     deptFlag: rng.shuffle(['#c9a032', '#1f4a7a', '#9e2a2b', '#2f6a3d', '#e9e4d6']).slice(0, rng.int(2, 3)),
     decor: { wall: rng.pick(WALLS), wood: rng.pick(WOODS), leather: rng.pick(LEATHERS) },
     music: { seed: rng.int(1, 1e9) },
@@ -174,6 +185,7 @@ export function tutorialGame({ honorific = 'alcalde', months = 24 } = {}) {
 }
 
 export function withRng(state, fn) {
+  useCountry(state); // los nombres y las instituciones que se sorteen son los del país de la partida
   const r = new Rng(state.rngState);
   const out = fn(r);
   state.rngState = r.s;
@@ -181,6 +193,7 @@ export function withRng(state, fn) {
 }
 
 export function startMonth(state) {
+  useCountry(state);
   state.phase = 'desk';
   state.outbox = 0;
   state.inbox = withRng(state, (r) => generateMonthDocs(state, r));
@@ -396,9 +409,9 @@ const HANDLERS = {
     if (hidden.length && !state.investigation) {
       hidden[0].found = true;
       state.investigation = { entity: 'contraloria', monthsLeft: (state.maxMonths || 24) <= 12 ? 2 : 3, opened: state.month };
-      return { text: T('Llegó la ayuda… y con ella la Contraloría, que encontró algo en las cuentas.', 'The aid arrived… and with it the Comptroller, who found something in the books.'), tone: 'bad' };
+      return { text: T(`Llegó la ayuda… y con ella ${I('audit')}, que encontró algo en las cuentas.`, `The aid arrived… and with it ${I('audit')}, who found something in the books.`), tone: 'bad' };
     }
-    return { text: T(`Ayuda recibida: ${money(doc.amount)}. La Contraloría revisará cada peso.`, `Aid received: ${money(doc.amount)}. The Comptroller will check every peso.`), tone: 'good' };
+    return { text: T(`Ayuda recibida: ${money(doc.amount)}. ${Icap('audit')} revisará cada ${tr(country().currency.one)}.`, `Aid received: ${money(doc.amount)}. ${Icap('audit')} will check every ${tr(country().currency.one)}.`), tone: 'good' };
   },
 
   // v0.8: Plan de Desarrollo. Se firma siempre (no hay sello de rechazo); sin elección, las 3 primeras
@@ -438,6 +451,7 @@ const HANDLERS = {
 
 /** action: 'approve' | 'reject' | 'counter' | 'archive'. Devuelve {text, tone} o null. */
 export function decide(state, action, payload = {}) {
+  useCountry(state);
   const doc = state.desk;
   if (!doc) return null;
   // v0.9: lo grande pasa por el Concejo. Si no hubo sesión (bots, tests), se vota sin tratos.
@@ -446,7 +460,7 @@ export function decide(state, action, payload = {}) {
     const v = withRng(state, (r) => councilVote(state, doc, r));
     if (!v.passed) {
       action = 'reject';
-      council = { text: T(`El Concejo hundió el proyecto: ${v.yes} votos a favor y ${v.no} en contra.`, `The Council voted the project down: ${v.yes} in favor, ${v.no} against.`), tone: 'bad' };
+      council = { text: T(`${Icap('council')} hundió el proyecto: ${v.yes} votos a favor y ${v.no} en contra.`, `${Icap('council')} voted the project down: ${v.yes} in favor, ${v.no} against.`), tone: 'bad' };
     }
   }
   const msg = withRng(state, (rng) => HANDLERS[doc.kind](state, doc, action, payload, rng));
@@ -462,6 +476,7 @@ export const councilCall = (state) => (state.desk ? withRng(state, (r) => counci
 export { needsCouncil };
 
 export function endMonth(state) {
+  useCountry(state);
   if (state.desk || state.inbox.length) throw new Error('Quedan documentos sin despachar / Documents still pending');
   const report = withRng(state, (r) => simulateMonth(state, r));
   state.lastReport = report;

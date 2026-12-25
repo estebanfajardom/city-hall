@@ -13,7 +13,7 @@
 //    reloj. Cada respuesta suma o resta; mentir cuando hay sobres en el expediente sube la corrupción.
 import { Rng } from './rng.js';
 import { BUILDINGS, PROTECTED } from './data/buildings.js';
-import { person } from './data/names.js';
+import { person, outlets as cultureOutlets } from './data/names.js';
 import { entityName } from './corruption.js';
 import { sectorName, tileAt } from './map.js';
 import { clamp } from './economy.js';
@@ -277,14 +277,7 @@ export function queuePress(state, topic, data = {}) {
   state.pressNext = { topic, ...data };
 }
 
-const OUTLETS = [
-  { es: 'Radio Cóndor', en: 'Radio Cóndor' },
-  { es: 'El Vigía', en: 'El Vigía' },
-  { es: 'Noticiero Regional', en: 'Regional News' },
-  { es: 'Diario del Valle', en: 'Diario del Valle' },
-  { es: 'Canal 7', en: 'Channel 7' },
-  { es: 'La Voz del Pueblo', en: 'La Voz del Pueblo' },
-];
+// Medios: según la cultura de nombres del país (data/names.js → outlets)
 
 // Respuestas: s = cuánto suma (+1 convence, 0 pasa, −1 hunde); sg = si la respuesta al desastre fue
 // buena; lie = es mentira si hay sobres en el expediente sin descubrir.
@@ -355,7 +348,7 @@ const QUESTIONS = {
     },
     {
       q: (l) => pick(l, '¿Se va a recuperar el dinero?', 'Will the money be recovered?'),
-      a: [A('Ya pusimos la denuncia ante la Fiscalía.', 'We have already filed a complaint with prosecutors.', 1), A('Lo estamos evaluando.', 'We are looking into it.', 0), A('Es poco dinero.', "It's not much money.", -1)],
+      a: [A('Ya pusimos la denuncia ante {prosecutor}.', 'We have already filed a complaint with {prosecutor}.', 1), A('Lo estamos evaluando.', 'We are looking into it.', 0), A('Es poco dinero.', "It's not much money.", -1)],
     },
     {
       q: (l) => pick(l, '¿Qué va a cambiar en el Despacho?', 'What will change in the Office?'),
@@ -392,7 +385,7 @@ export function startPress(state, rng) {
   const next = state.pressNext;
   state.pressNext = null;
   if (!next || !state.plan) return null;
-  const outlets = rng.shuffle(OUTLETS);
+  const outlets = rng.shuffle(cultureOutlets());
   const qs = QUESTIONS[next.topic](next).map((x, i) => ({
     who: person(rng).name,
     outlet: outlets[i % outlets.length],

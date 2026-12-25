@@ -19,6 +19,8 @@ import { Rng } from './rng.js';
 import { BUILDINGS } from './data/buildings.js';
 import { POLICIES } from './data/policies.js';
 import { person, monthName } from './data/names.js';
+import { I, Icap } from './data/countries.js';
+import { money } from './format.js';
 import { clamp } from './economy.js';
 import { queuePress } from './plan.js';
 import { bi, pick, tr } from './i18n.js';
@@ -72,10 +74,10 @@ export function issuerOf(state, doc) {
   }
   const g = state.papers.gob;
   return {
-    name: { es: 'Gobernación del Departamento', en: 'State Government' },
+    name: { es: '{GobName}', en: '{GobName}' },
     signer: g.name,
-    role: g.female ? { es: 'Secretaria de Hacienda Departamental', en: 'State Treasury Secretary' } : { es: 'Secretario de Hacienda Departamental', en: 'State Treasury Secretary' },
-    seal: { text: 'Gobernación del Departamento', color: SEAL_COLOR.gobernacion, center: { es: 'HACIENDA', en: 'TREASURY' } },
+    role: g.female ? { es: 'Secretaria de Hacienda {regionAdj}', en: '{RegionAdj} Treasury Secretary' } : { es: 'Secretario de Hacienda {regionAdj}', en: '{RegionAdj} Treasury Secretary' },
+    seal: { text: I('gobName', 'es'), color: SEAL_COLOR.gobernacion, center: { es: 'HACIENDA', en: 'TREASURY' } },
   };
 }
 
@@ -105,9 +107,9 @@ const CONCEPTS = {
     { es: 'Uso de la planta de asfalto compartida', en: 'Use of the shared asphalt plant' },
   ],
   gobernacion: [
-    { es: 'Estampilla pro-desarrollo departamental', en: 'State development stamp tax' },
+    { es: 'Estampilla pro-desarrollo {regionAdj}', en: '{RegionAdj} development stamp tax' },
     { es: 'Cuota de la corporación ambiental', en: 'Environmental agency fee' },
-    { es: 'Cofinanciación de la vía departamental', en: 'Co-funding of the state highway' },
+    { es: 'Cofinanciación de la vía {regionAdj}', en: 'Co-funding of the {regionAdj} highway' },
   ],
 };
 
@@ -218,12 +220,12 @@ function lawsuit(state, rng, suit, { newDoc, dress }) {
     rng,
     newDoc(state, 'letter', {
       from: { es: 'Juzgado Administrativo del Circuito', en: 'Administrative Court' },
-      title: { es: 'Fallo: cuenta de cobro no pagada', en: 'Ruling: unpaid invoice' },
+      title: { es: 'Fallo: {invoice} no pagada', en: 'Ruling: unpaid invoice' },
       body: bi((l) =>
         pick(
           l,
-          `${tr(suit.name, 'es')} demandó al municipio por una cuenta que era legítima: ${tr(suit.concept, 'es').toLowerCase()}. El juzgado ordena pagar el valor con intereses y costas: ${total.toLocaleString('es-CO')} pesos.`,
-          `${tr(suit.name, 'en')} sued the town over an invoice that was legitimate: ${tr(suit.concept, 'en').toLowerCase()}. The court orders payment with interest and costs: ${total.toLocaleString('en-US')} pesos.`,
+          `${tr(suit.name, 'es')} demandó al municipio por una cuenta que era legítima: ${tr(suit.concept, 'es').toLowerCase()}. El juzgado ordena pagar el valor con intereses y costas: ${money(total, 'es')}.`,
+          `${tr(suit.name, 'en')} sued the town over an invoice that was legitimate: ${tr(suit.concept, 'en').toLowerCase()}. The court orders payment with interest and costs: ${money(total, 'en')}.`,
         ),
       ),
       effects: { money: -total, approval: -1 },
@@ -248,8 +250,8 @@ export function settleInvoice(state, doc, pay) {
       text: bi((l) =>
         pick(
           l,
-          `${tr(who.name, l)} asegura que nunca cobró «${tr(doc.concept, l).toLowerCase()}». Los ${doc.amount.toLocaleString('es-CO')} pesos terminaron en la cuenta de unos falsificadores.`,
-          `${tr(who.name, l)} says it never billed for "${tr(doc.concept, l).toLowerCase()}". The ${doc.amount.toLocaleString('en-US')} pesos ended up with forgers.`,
+          `${tr(who.name, l)} asegura que nunca cobró «${tr(doc.concept, l).toLowerCase()}». Los ${money(doc.amount, l)} terminaron en la cuenta de unos falsificadores.`,
+          `${tr(who.name, l)} says it never billed for "${tr(doc.concept, l).toLowerCase()}". The ${money(doc.amount, l)} ended up with forgers.`,
         ),
       ),
       weight: 5,
@@ -266,8 +268,8 @@ export function settleInvoice(state, doc, pay) {
       text: bi((l) =>
         pick(
           l,
-          `La Alcaldía no pagó una cuenta a nombre de ${tr(who.name, l)} que resultó falsificada. La Fiscalía capturó a los responsables.`,
-          `City Hall refused an invoice in the name of ${tr(who.name, l)} that turned out to be forged. Prosecutors arrested those responsible.`,
+          `La Alcaldía no pagó una cuenta a nombre de ${tr(who.name, l)} que resultó falsificada. ${Icap('prosecutor', l)} capturó a los responsables.`,
+          `City Hall refused an invoice in the name of ${tr(who.name, l)} that turned out to be forged. ${Icap('prosecutor', l)} arrested those responsible.`,
         ),
       ),
       weight: 3,

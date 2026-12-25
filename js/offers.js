@@ -14,7 +14,7 @@
 //   stepUp   { after, jump }: tasa promocional que después salta a IBR + jump
 //   accel    cláusula aceleratoria: si la caja cierra el mes en rojo, cobran todo el saldo de una
 //   balloon  cuota globo: solo intereses y el capital completo en la última cuota
-import { OFFER_LENDERS } from './data/names.js';
+import { offerLenders, person, culture } from './data/names.js';
 import { monthlyRate } from './finance.js';
 import { debtIndicators, usuryRate, restrictions } from './banking.js';
 import { computeBalance, applyEffects, clamp } from './economy.js';
@@ -106,7 +106,7 @@ export function makeLoanOffer(state, rng, newDoc, dress, opts = {}) {
   // Las honestas son de verdad buenas; las tramposas lucen todavía mejor
   const rate = round2(clamp(state.ibr + (state.rules.rateAdj || 0) + (traps.length ? rng.range(-1.5, 0.5) : rng.range(-0.5, 1.5)), 3, usury - 0.1));
   const term = has('balloon') ? rng.pick([12, 18, 24]) : rng.pick([12, 18, 24, 36]);
-  const lender = rng.pick(OFFER_LENDERS);
+  const lender = rng.pick(offerLenders());
   const doc = newDoc(state, 'loanoffer', {
     from: lender,
     lender,
@@ -129,7 +129,8 @@ export function makeLoanOffer(state, rng, newDoc, dress, opts = {}) {
 
 const FIRST = ['Andrés Felipe', 'María Fernanda', 'Juan Camilo', 'Luisa Fernanda', 'Santiago', 'Daniela', 'Sebastián', 'Carolina'];
 const LAST = ['Arbeláez', 'Gaviria', 'Saldarriaga', 'Botero', 'Vélez', 'Posada', 'Mesa', 'Jaramillo'];
-const personName = (rng) => `${rng.pick(FIRST)} ${rng.pick(LAST)} ${rng.pick(LAST)}`;
+// Colombia sortea como siempre; los demás países usan los nombres de su cultura (v0.6.0)
+const personName = (rng) => (culture() === 'co' ? `${rng.pick(FIRST)} ${rng.pick(LAST)} ${rng.pick(LAST)}` : person(rng).name);
 
 /** Cifras que muestra la oferta (las de la portada: con la tasa promocional y sin la cuota globo). */
 export function offerFigures(doc) {
@@ -230,7 +231,7 @@ export function makeRescue(state, rng, newDoc, dress) {
     cut: key === 'austerity' ? 1500 : 0,
   }));
   const doc = newDoc(state, 'rescue', {
-    from: { es: 'Ministerio de Hacienda · Dirección de Apoyo Fiscal', en: 'Ministry of Finance · Fiscal Support Office' },
+    from: { es: '{Ministry} · Dirección de Apoyo Fiscal', en: '{Ministry} · Fiscal Support Office' },
     lender: RESCUE_LENDER,
     amount,
     rate: round2(Math.max(3, state.ibr - 2)),

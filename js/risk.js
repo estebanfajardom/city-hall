@@ -17,6 +17,7 @@ import { Rng } from './rng.js';
 import { tileAt, sectorName } from './map.js';
 import { BUILDINGS } from './data/buildings.js';
 import { clamp } from './economy.js';
+import { biomeOf } from './data/countries.js';
 
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const N8 = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -172,9 +173,12 @@ export const PREP = {
   seguro: Object.keys(DISASTERS),
 };
 
+// v0.6.0: el país puede cambiar los desastres de un tipo de municipio (sin huracanes en España…)
+const byBiome = (id) => biomeOf(id)?.risks || BY_BIOME[id] || [];
+
 export function riskKinds(map) {
   if (!map?.biome) return [];
-  const list = (BY_BIOME[map.biome] || []).map(([k]) => k).filter((k) => k !== 'tsunami' && k !== 'huracan' || hasSea(map));
+  const list = byBiome(map.biome).map(([k]) => k).filter((k) => k !== 'tsunami' && k !== 'huracan' || hasSea(map));
   if (map.tiles.some((t) => t.terrain === 'volcan')) list.push('erupcion');
   return list;
 }
@@ -188,7 +192,7 @@ export function planRisk(map, seed, months) {
   const volcano = kinds.includes('erupcion');
   const last = Math.max(5, months - 2);
   if (rng.chance(DISASTER_CHANCE) && kinds.length) {
-    const opts = (BY_BIOME[map.biome] || []).filter(([k]) => kinds.includes(k));
+    const opts = byBiome(map.biome).filter(([k]) => kinds.includes(k));
     if (volcano) opts.push(['erupcion', 6]); // con volcán, lo más probable es que sea él
     risk.kind = rng.weighted(opts);
     risk.month = rng.int(4, last);

@@ -13,7 +13,7 @@
 import { BUILDINGS, evaluateSite } from './data/buildings.js';
 import { NEIGHBOR_TYPES, TRADE_KINDS } from './data/cities.js';
 import { TERRAIN } from './data/terrain.js';
-import { BIOMES } from './data/biomes.js';
+import { biomeOf } from './data/countries.js';
 import { resourceActive, nearQuarry, QUARRY_DISCOUNT } from './resources.js';
 import { alertThisMonth, damagedBuildings, rebuildCost, DISASTERS } from './risk.js';
 import { RIBBON_COST } from './plan.js';
@@ -230,7 +230,7 @@ export function tutorialOffer(state, rng, traps) {
 function welcomeLetter(state, rng) {
   const sec = state.staff.secretary;
   const she = state.honorific === 'alcaldesa';
-  const biome = BIOMES[state.map.biome]; // v0.6: qué tipo de municipio le tocó
+  const biome = biomeOf(state.map.biome); // v0.6: qué tipo de municipio le tocó
   const body = (l) =>
     l === 'en'
       ? [

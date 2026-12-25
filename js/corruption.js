@@ -16,6 +16,7 @@
 //   de 3 meses que va encontrando pruebas. Y al final del periodo, aunque gane, la Fiscalía puede llegar.
 
 import { DIFFICULTIES, DURATIONS } from './data/difficulty.js';
+import { I, Icap, deI } from './data/countries.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const to1k = (v) => Math.round(v / 1000) * 1000;
@@ -84,12 +85,9 @@ export const BRIBES = {
   audit: { corruption: 15, weight: 4 },
 };
 
-const ENTITY = {
-  contraloria: { es: 'la Contraloría', en: 'the Comptroller’s Office' },
-  procuraduria: { es: 'la Procuraduría', en: 'the Inspector General’s Office' },
-  fiscalia: { es: 'la Fiscalía', en: 'the Attorney General’s Office' },
-};
-export const entityName = (key, l) => ENTITY[key][l] || ENTITY[key].es;
+// Las tres entidades (los ids quedan como en Colombia); el nombre es el del país de la partida
+const ENTITY = { contraloria: 'audit', procuraduria: 'discipline', fiscalia: 'prosecutor' };
+export const entityName = (key, l) => I(ENTITY[key] || 'prosecutor', l);
 
 /**
  * Sobres de este mes (se llama desde generateMonthDocs). Nunca en el mes 1.
@@ -165,7 +163,7 @@ export function takeBribe(state, doc, { applyEffects, makeLoan, T, money }) {
     case 'council':
       state.money -= doc.amount;
       applyEffects(state, { approval: 3, mod: { stat: 'approval', value: 3, months: 6, label: { es: 'Respaldo del concejo', en: 'Council backing' } } });
-      return { text: T('Los concejales ahora hablan maravillas de su gestión.', 'The council members now sing the praises of your administration.'), tone: 'bad' };
+      return { text: T(`Los ${I('members')} ahora hablan maravillas de su gestión.`, `The ${I('members')} now sing the praises of your administration.`), tone: 'bad' };
     case 'press':
       state.money -= doc.amount;
       applyEffects(state, { approval: 5 });
@@ -193,7 +191,7 @@ export function refuseBribe(state, doc, rng, { applyEffects, T }) {
   state.refusedBribes = (state.refusedBribes || 0) + 1;
   if (doc.bribe === 'audit' && doc.sting) {
     state.investigation = null; // el funcionario trabajaba con la Fiscalía: usted pasó la prueba
-    return { text: T('Usted denunció el ofrecimiento. Era una prueba de la Fiscalía: la investigación se cerró.', 'You reported the offer. It was an Attorney General sting: the investigation was closed.'), tone: 'good' };
+    return { text: T(`Usted denunció el ofrecimiento. Era una prueba ${deI('prosecutor')}: la investigación se cerró.`, `You reported the offer. It was a sting by ${I('prosecutor')}: the investigation was closed.`), tone: 'good' };
   }
   if (rng.chance(0.5)) {
     applyEffects(state, { approval: 1 });
@@ -294,8 +292,8 @@ function resolve(state, inv, push, pick, money, out) {
       (l) =>
         pick(
           l,
-          `La Contraloría encontró dineros sin justificar y ordenó devolver ${money(fine, l)} a las arcas públicas.`,
-          `The Comptroller found unaccounted-for money and ordered ${money(fine, l)} returned to the public coffers.`,
+          `${Icap('audit', l)} encontró dineros sin justificar y ordenó devolver ${money(fine, l)} a las arcas públicas.`,
+          `${Icap('audit', l)} found unaccounted-for money and ordered ${money(fine, l)} returned to the public coffers.`,
         ),
       6,
     );
@@ -307,12 +305,12 @@ function resolve(state, inv, push, pick, money, out) {
     state.approval = clamp(state.approval - 8, 0, 100);
     push(
       'bad',
-      (l) => pick(l, 'La Procuraduría sanciona a la Alcaldía', 'Inspector General sanctions City Hall'),
+      (l) => pick(l, `${Icap('discipline', l)} sanciona a la Alcaldía`, `${Icap('discipline', l)} sanctions City Hall`),
       (l) =>
         pick(
           l,
-          'La Procuraduría encontró faltas disciplinarias y le impuso una suspensión temporal. La oposición pide su renuncia.',
-          'The Inspector General found disciplinary misconduct and imposed a temporary suspension. The opposition demands your resignation.',
+          `${Icap('discipline', l)} encontró faltas disciplinarias y le impuso una suspensión temporal. La oposición pide su renuncia.`,
+          `${Icap('discipline', l)} found disciplinary misconduct and imposed a temporary suspension. The opposition demands your resignation.`,
         ),
       6,
     );
@@ -324,12 +322,12 @@ function resolve(state, inv, push, pick, money, out) {
     state.approval = clamp(state.approval - 10, 0, 100);
     push(
       'bad',
-      (l) => pick(l, 'La Fiscalía imputa cargos', 'Prosecutors file charges'),
+      (l) => pick(l, `${Icap('prosecutor', l)} imputa cargos`, `${Icap('prosecutor', l)} files charges`),
       (l) =>
         pick(
           l,
-          'La Fiscalía le imputó cargos por delitos contra la administración pública. Por ahora sigue en el cargo, pero la ciudad entera habla del tema.',
-          'Prosecutors charged you with crimes against public administration. For now you stay in office, but the whole town is talking about it.',
+          `${Icap('prosecutor', l)} le imputó cargos por delitos contra la administración pública. Por ahora sigue en el cargo, pero la ciudad entera habla del tema.`,
+          `${Icap('prosecutor', l)} charged you with crimes against public administration. For now you stay in office, but the whole town is talking about it.`,
         ),
       6,
     );
@@ -345,8 +343,8 @@ export function corruptionEnding(state, rng) {
       cause: 'removal',
       title: { es: 'Destitución', en: 'Removed from office' },
       text: {
-        es: 'La Procuraduría lo destituyó y lo inhabilitó para ejercer cargos públicos. Sale del Despacho escoltado y con su nombre en todos los periódicos.',
-        en: 'The Inspector General removed you from office and barred you from public service. You leave the Office under escort, with your name in every newspaper.',
+        es: '{Discipline} lo destituyó y lo inhabilitó para ejercer cargos públicos. Sale del Despacho escoltado y con su nombre en todos los periódicos.',
+        en: '{Discipline} removed you from office and barred you from public service. You leave the Office under escort, with your name in every newspaper.',
       },
     };
   }
@@ -357,8 +355,8 @@ export function corruptionEnding(state, rng) {
       cause: 'prison',
       title: { es: 'Capturado en el Despacho', en: 'Arrested in the Office' },
       text: {
-        es: 'Agentes de la Fiscalía llegaron con una orden de captura. Las pruebas del expediente fueron suficientes: el periodo termina tras las rejas.',
-        en: 'Agents from the Attorney General’s Office arrived with an arrest warrant. The evidence in the case file was enough: your term ends behind bars.',
+        es: 'Llegaron agentes con una orden de captura: {prosecutor} tenía pruebas suficientes en el expediente. El periodo termina tras las rejas.',
+        en: 'Agents arrived with an arrest warrant: {prosecutor} had enough evidence in the case file. Your term ends behind bars.',
       },
     };
   }

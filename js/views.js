@@ -11,6 +11,10 @@ import { computeBalance } from './economy.js';
 import { crestSVG, logoSVG, sealSVG } from './crest.js';
 import { money, signedMoney, signed, num, esc, paragraphs } from './format.js';
 import { T, tr, getLang, LANGS } from './i18n.js';
+import { I, Icap, deI } from './data/countries.js';
+import { flagOf, ribbonCSS, flagSVG, countryFlagSVG, PALETTE, LAYOUTS } from './flags.js';
+import { pressCrowdSVG } from './cinema.js';
+import { COUNTRIES, COUNTRY_IDS } from './data/countries.js';
 import { VERSION, AUTHOR } from './version.js';
 import { offerFigures, RESCUE_CONDITIONS } from './offers.js';
 import { bribePoints, integrityLevel, entityName, dossierOf } from './corruption.js';
@@ -147,7 +151,7 @@ function letterhead(doc, state) {
     case 'contractor':
       return `<header class="lh lh-contractor">${logoSVG(s.name, s.logo, 48)}
         <div><div class="lh-name">${esc(s.name)}</div>
-        <div class="lh-sub">NIT ${nitOf(s.logo)} · ${T('Ingeniería y construcción', 'Engineering and construction')}</div></div></header>`;
+        <div class="lh-sub">${I('taxId')} ${nitOf(s.logo)} · ${T('Ingeniería y construcción', 'Engineering and construction')}</div></div></header>`;
     case 'bank':
       return `<header class="lh lh-contractor lh-bank">${logoSVG(doc.lender, doc.logo || 0, 48)}
         <div><div class="lh-name">${esc(doc.lender)}</div>
@@ -167,7 +171,7 @@ function letterhead(doc, state) {
         <div class="lh-center"><div class="lh-name">${s.type === 'ours' || s.type === 'neighbor' ? T('Alcaldía Municipal', 'Municipality of') : esc(s.name)}</div>
         <div class="lh-big">${esc(s.city || (s.type === 'ours' ? state.cityName : ''))}</div>
         <div class="lh-sub">${s.type === 'ours' ? office() : s.office}</div></div>
-        <div class="lh-dept">${T('República<br>Departamento<br>del Litoral', 'Republic<br>Department<br>of the Coast')}</div></header>`;
+        <div class="lh-dept">${I('letterhead')}</div></header>`;
     default:
       return '';
   }
@@ -410,8 +414,8 @@ function loanOfferDoc(doc, state) {
       : T('El municipio podrá prepagar el crédito sin penalidad.', 'The town may pay the loan off early with no penalty.')],
     ['rate', doc.stepUp
       ? T(
-          `La tasa indicada es promocional y rige durante las primeras ${doc.stepUp.after} cuotas. A partir de la cuota ${doc.stepUp.after + 1}, la tasa será la IBR vigente más ${doc.stepUp.jump.toFixed(1)} puntos, sin superar la usura.`,
-          `The rate shown is promotional and applies to the first ${doc.stepUp.after} payments. From payment ${doc.stepUp.after + 1} on, the rate becomes the current IBR plus ${doc.stepUp.jump.toFixed(1)} points, up to the usury limit.`,
+          `La tasa indicada es promocional y rige durante las primeras ${doc.stepUp.after} cuotas. A partir de la cuota ${doc.stepUp.after + 1}, la tasa será la tasa ${I('rate')} vigente más ${doc.stepUp.jump.toFixed(1)} puntos, sin superar la usura.`,
+          `The rate shown is promotional and applies to the first ${doc.stepUp.after} payments. From payment ${doc.stepUp.after + 1} on, the rate becomes the current ${I('rate')} rate plus ${doc.stepUp.jump.toFixed(1)} points, up to the usury limit.`,
         )
       : T('La tasa pactada es fija durante todo el plazo.', 'The agreed rate is fixed for the whole term.')],
     ['system', doc.balloon
@@ -468,11 +472,11 @@ function rescueDoc(doc, state) {
       { label: T('Si firma', 'If signed'), chips: [chip('💰', `+${money(doc.amount)}`, 'good'), chip('😊', '−4', 'bad'), ...doc.conditions.map(condChip)] },
       { label: T('Si rechaza', 'If rejected'), chips: [chip('⏳', T('no vuelve en 4 meses', 'not offered again for 4 months')), chip('⚠', T('riesgo de intervención', 'risk of takeover'), 'bad')] },
     ])}
-    ${dateLine(doc, state, T('Bogotá', 'Bogotá'))}
+    ${dateLine(doc, state, I('capital'))}
     ${subject(T('Plan de salvamento fiscal', 'Fiscal bailout plan'))}
     <p>${T(
       `${esc(state.cityName)} está en riesgo de intervención. Para evitarla, el ${esc(doc.lender)} le ofrece:`,
-      `${esc(state.cityName)} is at risk of a state takeover. To prevent it, the ${esc(doc.lender)} offers you:`,
+      `${esc(state.cityName)} is at risk of a ${I('takeover', 'en').replace(/^./, (c) => c.toLowerCase())}. To prevent it, the ${esc(doc.lender)} offers you:`,
     )}</p>
     <dl class="fields">
       <dt>${T('Monto', 'Amount')}</dt><dd><b>${money(doc.amount)}</b></dd>
@@ -500,7 +504,7 @@ function bribeDoc(doc, state) {
       `${h.title}:<br><br>${esc(c?.name || '')} sends you <b>${money(doc.amount)} in cash</b> "for whatever City Hall needs". No invoice, no receipt.<br><br>When our next permit arrives, remember your friends.`,
     ),
     council: () => T(
-      `${h.title}:<br><br>La bancada mayoritaria del Concejo no está contenta con su gestión. Por <b>${money(doc.amount)}</b> en «auxilios» para nuestros barrios, sin mucho papeleo, podríamos cambiar de opinión… y decirlo en público.`,
+      `${h.title}:<br><br>La bancada mayoritaria ${deI('council')} no está contenta con su gestión. Por <b>${money(doc.amount)}</b> en «auxilios» para nuestros barrios, sin mucho papeleo, podríamos cambiar de opinión… y decirlo en público.`,
       `${h.title}:<br><br>The council majority isn't happy with your administration. For <b>${money(doc.amount)}</b> in "grants" for our neighborhoods, without much paperwork, we could change our minds… and say so in public.`,
     ),
     press: () => T(
@@ -581,7 +585,7 @@ export function emergencyResultHTML(state, rep) {
     <h2>${disasterIcon(rep.kind, 'ico ico-lg')} ${good ? T('La respuesta salvó vidas', 'The response saved lives') : T('El balance de la tragedia', 'The toll of the disaster')}</h2>
     <div class="ficha"><div class="ficha-row"><span class="chips">${chips.join('')}</span></div></div>
     <p>${T(
-      'En su bandeja: la ayuda de la Nación' + (rep.damaged.length ? ' y el plan de reconstrucción.' : '.') + ' Y alguien que quiere hacer negocio con la tragedia.',
+      `En su bandeja: la ayuda ${deI('nation')}` + (rep.damaged.length ? ' y el plan de reconstrucción.' : '.') + ' Y alguien que quiere hacer negocio con la tragedia.',
       'In your inbox: national aid' + (rep.damaged.length ? ' and the rebuilding plan.' : '.') + ' And someone who wants to profit from the tragedy.',
     )}</p>
     <div class="title-actions"><button class="btn-sign" data-close>${T('Volver al despacho', 'Back to the office')}</button></div>
@@ -608,7 +612,7 @@ function alertDoc(doc, state) {
     doc,
     state,
     `${top}
-    ${dateLine(doc, state, T('Bogotá', 'Bogotá'))}
+    ${dateLine(doc, state, I('capital'))}
     ${subject(`${disasterIcon(doc.disaster)} ${T('Alerta', 'Alert')}: ${tr(d.name)}${lvl ? ` · <span class="alert-level" style="--lvl:${lvl.c}">${tr(lvl)}</span>` : ''}`)}
     <p>${esc(tr(doc.text))}</p>
     <p>${T('Recomendamos activar el plan municipal de contingencia: albergues, rutas de evacuación y cuadrillas listas.', 'We recommend activating the municipal contingency plan: shelters, evacuation routes and crews on standby.')}</p>
@@ -648,18 +652,18 @@ function rebuildDoc(doc, state) {
 function aidDoc(doc, state) {
   const d = DISASTERS[doc.disaster];
   const top = ficha([
-    { label: T('Si acepta', 'If accepted'), chips: [chip('💰', `+${money(doc.amount)}`, 'good'), chip('🔎', T('la Contraloría revisa sus cuentas', 'the Comptroller audits your books'))] },
+    { label: T('Si acepta', 'If accepted'), chips: [chip('💰', `+${money(doc.amount)}`, 'good'), chip('🔎', T(`${I('audit')} revisa sus cuentas`, `${I('audit')} audits your books`))] },
     { label: T('Si rechaza', 'If rejected'), chips: [chip('😊', '−1', 'bad')] },
   ]);
   return docShell(
     doc,
     state,
     `${top}
-    ${dateLine(doc, state, T('Bogotá', 'Bogotá'))}
+    ${dateLine(doc, state, I('capital'))}
     ${subject(T(`Ayuda para la emergencia: ${tr(d.name).toLowerCase()}`, `Emergency aid: ${tr(d.name).toLowerCase()}`))}
     <p>${T(
-      `La Nación pone a disposición del municipio <b>${money(doc.amount)}</b> para atender la emergencia y reconstruir. Como todo recurso público, la Contraloría vigilará cada peso.`,
-      `The national government makes <b>${money(doc.amount)}</b> available to the town to handle the emergency and rebuild. Like all public funds, the Comptroller will check every peso.`,
+      `${Icap('nation')} pone a disposición del municipio <b>${money(doc.amount)}</b> para atender la emergencia y reconstruir. Como todo recurso público, ${I('audit')} vigilará cada ${tr({ es: '{peso}', en: '{peso}' })}.`,
+      `${Icap('nation')} makes <b>${money(doc.amount)}</b> available to the town to handle the emergency and rebuild. Like all public funds, ${I('audit')} will check every ${tr({ es: '{peso}', en: '{peso}' })}.`,
     )}</p>
     ${signature(doc, state)}`,
   );
@@ -736,7 +740,7 @@ function ribbonDoc(doc, state) {
       <p class="inv-title">${T('Inauguración', 'Opening ceremony')}</p>
       <p class="inv-what">${glyph(`b_${doc.type}`, 'ico ico-lg')} ${esc(tr(def.name))}</p>
       <p class="inv-pre">${T(`Sector ${sectorName(doc.x, doc.y)} · ${gameDate(state, doc.month, doc.day)} · 10:00 a. m.`, `Sector ${sectorName(doc.x, doc.y)} · ${gameDate(state, doc.month, doc.day)} · 10:00 a.m.`)}</p>
-      <p class="inv-pre">${T('Banda municipal, discursos y cinta tricolor.', 'Town band, speeches and a tricolor ribbon.')}</p>
+      <p class="inv-pre">${T('Banda municipal, discursos y la cinta con los colores del municipio.', 'Town band, speeches and a ribbon in the town colors.')}</p>
     </div>
     ${signature(doc, state)}`,
     'doc-invite',
@@ -750,7 +754,7 @@ export function ribbonHTML(state, doc, { timed }) {
     <p class="em-help">${timed ? T('Toque cuando las tijeras estén sobre la marca dorada.', 'Tap when the scissors are over the gold mark.') : T('Toque para cortar la cinta.', 'Tap to cut the ribbon.')}</p>
     <div class="rb-stage" data-cut role="button" tabindex="0" aria-label="${T('Cortar la cinta', 'Cut the ribbon')}">
       <div class="rb-building">${glyph(`b_${doc.type}`, 'ico')}</div>
-      <div class="rb-ribbon"><i class="rb-left"></i><i class="rb-right"></i><b class="rb-mark"></b></div>
+      <div class="rb-ribbon" style="--ribbon:${ribbonCSS(flagOf(state))}"><i class="rb-left"></i><i class="rb-right"></i><b class="rb-mark"></b></div>
       <div class="rb-scissors" data-scissors>${glyph('scissors', 'ico')}</div>
     </div>
     <div class="title-actions"><button class="btn-sign" data-cut>${glyph('scissors')} ${T('¡Cortar!', 'Cut!')}</button></div>
@@ -762,6 +766,7 @@ export function pressHTML(state, i, { timed }) {
   const pr = state.press;
   const q = pr.questions[i];
   return `<div class="title-card press">
+    ${pressCrowdSVG(state, tr(q.outlet))}
     <h2>${glyph('mic', 'ico ico-lg')} ${T('Rueda de prensa', 'Press conference')}</h2>
     <p class="press-topic">${T(`Tema: ${tr(PRESS_TOPIC[pr.topic])}`, `Topic: ${tr(PRESS_TOPIC[pr.topic])}`)} · ${T(`pregunta ${i + 1} de ${pr.questions.length}`, `question ${i + 1} of ${pr.questions.length}`)}</p>
     ${timed ? '<div class="em-bar"><span class="em-time"><i data-time></i></span></div>' : ''}
@@ -796,16 +801,16 @@ function invoiceDoc(doc, state) {
       { label: T('Si paga', 'If you pay'), chips: [chip('💰', signedMoney(-doc.amount), 'bad')] },
       { label: T('Si rechaza', 'If you refuse'), chips: [chip('⚖', T('si es legítima, demanda', 'if genuine, a lawsuit'), 'bad', T('Si la cuenta es de verdad, el acreedor demanda y hay que pagar con intereses.', 'If the invoice is genuine, the creditor sues and you pay with interest.'))] },
     ],
-    T('Compare firma, sello, fecha y NIT con el Directorio antes de pagar.', 'Check signature, seal, date and tax ID against the Directory before paying.'),
+    T(`Compare firma, sello, fecha y ${I('taxId')} con el Directorio antes de pagar.`, `Check signature, seal, date and ${I('taxId')} against the Directory before paying.`),
   );
   const fakeDate = invoiceDate(state, doc, getLang());
-  const date = fakeDate ? `${T('Bogotá', 'Bogotá')}, ${fakeDate}` : `${T('Bogotá', 'Bogotá')}, ${gameDate(state, doc.month, doc.day)}`;
+  const date = fakeDate ? `${I('capital')}, ${fakeDate}` : `${I('capital')}, ${gameDate(state, doc.month, doc.day)}`;
   return docShell(
     doc,
     state,
     `${top}
-    <header class="inv-head"><b>${esc(tr(w.name))}</b>${w.nit ? `<span>NIT ${w.nit}</span>` : ''}</header>
-    <h2 class="doc-title">${T('Cuenta de cobro', 'Invoice')} N.º ${doc.folio}</h2>
+    <header class="inv-head"><b>${esc(tr(w.name))}</b>${w.nit ? `<span>${I('taxId')} ${w.nit}</span>` : ''}</header>
+    <h2 class="doc-title">${I('invoice')} N.º ${doc.folio}</h2>
     <p class="date-line">${esc(date)}</p>
     <dl class="inv-body">
       <dt>${T('El Municipio de', 'The Town of')}</dt><dd>${esc(state.cityName)}</dd>
@@ -826,7 +831,7 @@ function invoiceDoc(doc, state) {
 export function directoryHTML(state) {
   const card = (who, extra = '') => `<li class="dir-card">
       <div class="dir-seal">${sealSVG(who.seal.text, who.seal.color, 96, center(who.seal))}</div>
-      <div class="dir-info"><b>${esc(tr(who.name))}</b>${who.nit ? `<span>NIT ${who.nit}</span>` : ''}${extra}
+      <div class="dir-info"><b>${esc(tr(who.name))}</b>${who.nit ? `<span>${I('taxId')} ${who.nit}</span>` : ''}${extra}
         <span class="dir-sig">${esc(who.signer.split(' ').slice(0, 2).join(' '))}</span>
         <small>${esc(who.signer)} · ${esc(tr(who.role))}</small></div></li>`;
   const contractors = state.contractors.map((c, i) => card(issuerOf(state, { issuer: 'contractor', contractor: i }))).join('');
@@ -834,8 +839,8 @@ export function directoryHTML(state) {
   const gob = card(issuerOf(state, { issuer: 'gobernacion' }));
   return `<div class="title-card directory">
     <h2>${glyph('directory', 'ico ico-lg')} ${T('Directorio', 'Directory')}</h2>
-    <p class="em-help">${T('Firmas, sellos y NIT registrados en la Alcaldía.', 'Signatures, seals and tax IDs on file at City Hall.')}</p>
-    <h3>${T('Gobernación', 'State Government')}</h3><ul class="dir-list">${gob}</ul>
+    <p class="em-help">${T(`Firmas, sellos y ${I('taxId')} registrados en la Alcaldía.`, `Signatures, seals and ${I('taxId')} numbers on file at City Hall.`)}</p>
+    <h3>${I('gobShort')}</h3><ul class="dir-list">${gob}</ul>
     <h3>${T('Municipios vecinos', 'Neighboring towns')}</h3><ul class="dir-list">${neighbors}</ul>
     <h3>${T('Contratistas', 'Contractors')}</h3><ul class="dir-list">${contractors}</ul>
     <div class="title-actions"><button class="btn-sign" data-close>${T('Volver al despacho', 'Back to the office')}</button></div>
@@ -881,8 +886,8 @@ export function councilHTML(state, doc, { sel = null, shown = null } = {}) {
   const panel = sc
     ? `<div class="seat-panel"><b>${esc(sc.name)}</b> · ${tr(PARTY[sc.party])}
         <p>${T(
-          `${sc.female ? 'La concejala' : 'El concejal'} votaría sí a cambio de un contrato para su gente. Es "mermelada": su integridad baja ${DEAL_CORRUPTION} puntos.`,
-          `This council member would vote yes in exchange for a contract for their people. It's pork-barrel politics: your integrity drops ${DEAL_CORRUPTION} points.`,
+          `${sc.female ? `La ${I('memberF')}` : `El ${I('member')}`} votaría sí a cambio de un contrato para su gente. Es "${I('deal')}": su integridad baja ${DEAL_CORRUPTION} puntos.`,
+          `This ${I('member')} would vote yes in exchange for a contract for their people. It's ${I('deal')}: your integrity drops ${DEAL_CORRUPTION} points.`,
         )}</p>
         <div class="row"><button type="button" class="btn" data-deal="${sel}">${glyph('handshake')} ${T('Hacer el trato', 'Make the deal')}</button>
         <button type="button" class="btn" data-unsel>${T('Mejor no', 'Better not')}</button></div></div>`
@@ -897,12 +902,12 @@ export function councilHTML(state, doc, { sel = null, shown = null } = {}) {
       : ''
     : `<button class="btn-sign" data-vote>${T('Llamar a votación', 'Call the vote')}</button><button class="btn" data-withdraw>${T('Retirar el proyecto', 'Withdraw the project')}</button>`;
   return `<div class="title-card council">
-    <h2>${glyph('council', 'ico ico-lg')} ${T('Sesión del Concejo', 'Council session')}</h2>
+    <h2>${glyph('council', 'ico ico-lg')} ${T(`Sesión ${deI('council')}`, `${I('councilShort')} session`)}</h2>
     <p class="council-what">${what}</p>
     <div class="hemicycle">${seatHTML}<div class="podium">${glyph('megaphone')}</div></div>
     <div class="council-legend"><span class="p-gob">${tr(PARTY.gob)}</span><span class="p-ind">${tr(PARTY.ind)}</span><span class="p-opp">${tr(PARTY.opp)}</span></div>
     ${tally}
-    ${r ? '' : `<p class="em-help">${T('Toque a un concejal de gobierno o independiente que no esté decidido para negociar su voto.', 'Tap an undecided government or independent member to negotiate their vote.')}</p>`}
+    ${r ? '' : `<p class="em-help">${T(`Toque a un ${I('member')} de gobierno o independiente que no esté decidido para negociar su voto.`, 'Tap an undecided government or independent member to negotiate their vote.')}</p>`}
     ${panel}
     <div class="title-actions">${actions}</div>
   </div>`;
@@ -1030,7 +1035,7 @@ export function reportHTML(report, state) {
 
   return `<div class="newspaper">
     <header class="np-head">
-      <div class="np-meta"><span>${T('Edición N.º', 'Issue No.')} ${report.month}</span><span>${gameDate(state, report.month, 28)}</span><span>${T('Precio', 'Price')}: $500</span></div>
+      <div class="np-meta"><span>${T('Edición N.º', 'Issue No.')} ${report.month}</span><span>${gameDate(state, report.month, 28)}</span><span>${T('Precio', 'Price')}: ${money(500)}</span></div>
       <h1>${T(`El Heraldo de ${esc(state.cityName)}`, `The ${esc(state.cityName)} Herald`)}</h1>
       <div class="np-sub">${T(`Balance del mes ${report.month} de la administración · Fundado en 1923`, `Month ${report.month} of the administration in review · Founded in 1923`)}</div>
     </header>
@@ -1080,7 +1085,7 @@ export function setupHTML(saved, defaults) {
     .map(
       ([k, d]) => `<label class="choice ${k === defaults.difficulty ? 'on' : ''}">
         <input type="radio" name="difficulty" value="${k}" ${k === defaults.difficulty ? 'checked' : ''}>
-        <b>${tr(d.label)}</b><small>${tr(d.desc)}</small><em>${T('Meta', 'Target')}: ${d.electionTarget}% · ${T('Caja', 'Cash')}: ${money(d.money)}</em></label>`,
+        <b>${tr(d.label)}</b><small>${tr(d.desc)}</small><em>${T('Meta', 'Target')}: ${d.electionTarget}% · ${T('Caja', 'Cash')}: <span data-cash="${d.money}">${money(d.money)}</span></em></label>`,
     )
     .join('');
   const durs = DURATIONS.map(
@@ -1122,6 +1127,10 @@ export function setupHTML(saved, defaults) {
             <label class="pill ${defaults.honorific === 'alcaldesa' ? 'on' : ''}"><input type="radio" name="honorific" value="alcaldesa" ${defaults.honorific === 'alcaldesa' ? 'checked' : ''}><b>${T('Señora Alcaldesa', 'Madam Mayor')}</b></label>
           </div></div>
       </div>
+      <span class="field-label">${T('País', 'Country')}</span>
+      <div class="countries">${countryPicker(defaults.country)}</div>
+      <span class="field-label">${T('Bandera del municipio', 'Town flag')}</span>
+      <div class="flag-maker" data-flag-maker>${flagMakerHTML(defaults.flag, defaults.slot ?? 0, defaults.crest)}</div>
       <span class="field-label">${T('Duración del periodo', 'Length of term')}</span>
       <div class="pills">${durs}</div>
       <span class="field-label">${T('Dificultad', 'Difficulty')}</span>
@@ -1133,6 +1142,34 @@ export function setupHTML(saved, defaults) {
     <p class="credit">${creditHTML()}</p>
     ${privacyHTML()}
   </div>`;
+}
+
+/** v0.6.0: dónde queda el municipio. Cambia instituciones, nombres, moneda y tipos de municipio. */
+function countryPicker(sel) {
+  return COUNTRY_IDS.map((id) => {
+    const c = COUNTRIES[id];
+    return `<label class="cty ${id === sel ? 'on' : ''}" title="${esc(tr(c.name))}${c.sub ? ` (${esc(tr(c.sub))})` : ''}">
+      <input type="radio" name="country" value="${id}" ${id === sel ? 'checked' : ''}>${countryFlagSVG(id, 40)}
+      <b>${esc(tr(c.name))}</b>${c.sub ? `<small>${esc(tr(c.sub))}</small>` : ''}</label>`;
+  }).join('');
+}
+
+/** v0.6.0: editor de la bandera del municipio (diseño, hasta 3 colores de la paleta). */
+export function flagMakerHTML(flag, slot, crest) {
+  const slots = [0, 1, 2]
+    .map((i) => {
+      const c = flag.colors[i];
+      const label = c ? tr(PALETTE.find((p) => p.c === c)?.name || '') : T('Sin tercer color', 'No third color');
+      return `<button type="button" class="fm-slot ${i === slot ? 'on' : ''} ${c ? '' : 'empty'}" data-slot="${i}" style="${c ? `background:${c}` : ''}" title="${esc(label)}" aria-label="${T(`Color ${i + 1}`, `Color ${i + 1}`)}: ${esc(label)}">${c ? '' : '+'}</button>`;
+    })
+    .join('');
+  return `<div class="fm-preview">${flagSVG(flag, { w: 132, crest })}</div>
+    <div class="fm-controls">
+      <div class="fm-row">${LAYOUTS.map((l) => `<button type="button" class="pill fm-layout ${l.id === flag.layout ? 'on' : ''}" data-layout="${l.id}"><b>${tr(l.name)}</b></button>`).join('')}
+        <button type="button" class="dice" data-flag-dice title="${T('Bandera al azar', 'Random flag')}">🎲</button></div>
+      <div class="fm-row"><span class="fm-slots">${slots}</span>${flag.colors.length > 2 ? `<button type="button" class="fm-drop" data-drop title="${T('Quitar el tercer color', 'Remove the third color')}">✕ ${T('3.er color', '3rd color')}</button>` : ''}</div>
+      <div class="fm-palette">${PALETTE.map((p) => `<button type="button" class="fm-sw" data-color="${p.c}" style="background:${p.c}" title="${esc(tr(p.name))}" aria-label="${esc(tr(p.name))}"></button>`).join('')}</div>
+    </div>`;
 }
 
 export function optionsHTML(settings, inGame) {

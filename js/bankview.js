@@ -5,6 +5,7 @@ import { loanStep } from './finance.js';
 import { prepayCost } from './game.js';
 import { money, esc } from './format.js';
 import { T, tr } from './i18n.js';
+import { I } from './data/countries.js';
 
 const pct = (v, d = 1) => `${(v * 100).toFixed(d)}%`;
 const SYSTEM = () => ({
@@ -154,7 +155,7 @@ export function bankHTML(state, form, confirmId = null) {
   return `<div class="bank">
     <header class="bank-head">
       <div><small>${T('Secretaría de Hacienda', 'Treasury Department')}</small><h2>${T('Oficina de Crédito Público', 'Public Credit Office')}</h2></div>
-      <div class="rates"><span>${T('IBR (referencia)', 'IBR (benchmark)')}: <b>${state.ibr.toFixed(2)}% ${T('E.A.', 'APR')}</b></span>
+      <div class="rates"><span>${T(`${I('rate')} (referencia)`, `${I('rate')} (benchmark)`)}: <b>${state.ibr.toFixed(2)}% ${T('E.A.', 'APR')}</b></span>
         <span>${T('Interés bancario corriente', 'Standard bank rate')}: <b>${bankingRate(state).toFixed(1)}%</b></span>
         <span>${T('Tasa de usura', 'Usury limit')}: <b>${usuryRate(state).toFixed(1)}%</b></span></div>
       <button class="close-x" data-close aria-label="${T('Cerrar', 'Close')}">✕</button>
@@ -175,19 +176,19 @@ export function bankHTML(state, form, confirmId = null) {
     <details class="glossary"><summary>${T('¿Cómo leer esto?', 'How do I read this?')}</summary>
       <dl>${T(
         `<dt>E.A. (efectiva anual)</dt><dd>Lo que de verdad cuesta el crédito en un año, con intereses sobre intereses. Es la forma de comparar tasas.</dd>
-        <dt>IBR</dt><dd>La tasa de referencia del mercado. Los bancos cobran la IBR más un margen. Se mueve cada mes.</dd>
+        <dt>${I('rate', 'es')}</dt><dd>La tasa de referencia del mercado. Los bancos cobran la tasa ${I('rate', 'es')} más un margen. Se mueve cada mes.</dd>
         <dt>Usura</dt><dd>El tope legal: nadie puede cobrar más. Las financieras suelen quedar justo debajo.</dd>
         <dt>Periodo de gracia</dt><dd>Meses en que solo se pagan intereses, sin abonar a la deuda. Alivia la caja al principio, pero encarece un poco el total.</dd>
         <dt>Cuota fija (francés)</dt><dd>Paga lo mismo todos los meses. Al principio casi todo es interés.</dd>
         <dt>Abono constante (alemán)</dt><dd>Abona lo mismo a la deuda cada mes, así que la cuota empieza alta y va bajando. Se pagan menos intereses en total.</dd>
-        <dt>Semáforo</dt><dd>Inspirado en la Ley 358 de 1997: si los intereses consumen más del 40% del ahorro operacional o la deuda supera el 80% de los ingresos, los bancos serios dejan de prestar.</dd>`,
+        <dt>Semáforo</dt><dd>${I('debtRule', 'es')}</dd>`,
         `<dt>APR (effective annual rate)</dt><dd>What the loan really costs over a year, with interest on interest. It's the way to compare rates.</dd>
-        <dt>IBR</dt><dd>The market's benchmark rate. Banks charge the IBR plus a margin. It moves every month.</dd>
+        <dt>${I('rate', 'en')}</dt><dd>The market's benchmark rate. Banks charge the ${I('rate', 'en')} rate plus a margin. It moves every month.</dd>
         <dt>Usury limit</dt><dd>The legal cap: nobody can charge more. Non-bank lenders tend to sit just below it.</dd>
         <dt>Grace period</dt><dd>Months in which you only pay interest, without paying down the debt. It eases cash flow at first, but makes the total a bit more expensive.</dd>
         <dt>Fixed payment (French)</dt><dd>You pay the same every month. At first, almost all of it is interest.</dd>
         <dt>Constant principal (German)</dt><dd>You pay down the same amount of debt every month, so the payment starts high and goes down. You pay less interest overall.</dd>
-        <dt>Traffic light</dt><dd>Inspired by Colombia's Law 358 of 1997: if interest eats up more than 40% of operating savings, or debt exceeds 80% of revenue, serious banks stop lending.</dd>`,
+        <dt>Traffic light</dt><dd>${I('debtRule', 'en')}</dd>`,
       )}
       </dl></details>
   </div>`;

@@ -7,18 +7,22 @@ import { TERRAIN } from './data/terrain.js';
 import { DIFFICULTIES } from './data/difficulty.js';
 import { BUILDINGS } from './data/buildings.js';
 import { TRADE_KINDS } from './data/cities.js';
-import { BIOMES } from './data/biomes.js';
+import { biomeOf, Icap, I, useCountry, setCountry } from './data/countries.js';
 import { glyph, buildingIcon, biomeIcon } from './icons.js';
-import { cityName as randomCityName } from './data/names.js';
+import { cityName as randomCityName, cultureOf } from './data/names.js';
+import { COUNTRIES } from './data/countries.js';
+import { randomFlag, tintCrest } from './flags.js';
+import { makeCrestSpec } from './crest.js';
 import { computeBalance } from './economy.js';
 import { debtIndicators, lightName, restrictions } from './banking.js';
 import { pressure } from './pressure.js';
 import { integrityLevel, corruptionOf, entityName } from './corruption.js';
-import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML, emergencyHTML, emergencyResultHTML, planPanelHTML, ribbonHTML, pressHTML, pressResultHTML, directoryHTML, councilHTML } from './views.js';
+import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, flagMakerHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML, emergencyHTML, emergencyResultHTML, planPanelHTML, ribbonHTML, pressHTML, pressResultHTML, directoryHTML, councilHTML } from './views.js';
 import { planStatus, PRESS_SECONDS } from './plan.js';
 import { CHANGELOG, newerThan } from './data/changelog.js';
 import { VERSION } from './version.js';
 import { bankHTML } from './bankview.js';
+import { sceneFor, endingScene } from './cinema.js';
 import { roomSVG, updateClock } from './room.js';
 import { money, signedMoney, num, esc } from './format.js';
 import * as Save from './save.js';
@@ -182,6 +186,8 @@ function endPractice() {
     root.querySelector('[data-close]').addEventListener('click', () => {
       sfx.paper();
       closeModal();
+      // La posesión de verdad, si la partida real apenas empieza (no al repetir el recorrido)
+      if (state.month === 1 && !state.history.length) playScene('posesion');
     }),
   );
 }
@@ -263,6 +269,7 @@ function startWith(s) {
   real = null;
   if (s.tutorial && !s.status) enterPractice(s);
   else state = s;
+  useCountry(state); // v0.6.0: instituciones, nombres y moneda del país de la partida
   practiceFlag();
   pickMode = false;
   counterOpen = false;
@@ -289,13 +296,24 @@ function showSetup(keep = null) {
   paintRoom(backdrop);
   clearDesk();
   const dice = new Rng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+  const startCountry = COUNTRIES[settings.country] ? settings.country : 'co';
+  const cultureFor = (c) => cultureOf(COUNTRIES[c]?.culture);
   const defaults = keep || {
-    city: randomCityName(dice),
+    city: randomCityName(dice, cultureFor(startCountry)),
     honorific: dice.chance(0.5) ? 'alcalde' : 'alcaldesa',
     months: 24,
     difficulty: 'normal',
     tutorial: !settings.tutorialDone,
+    country: startCountry,
+    flag: randomFlag(dice),
+    slot: 0,
+    crest: makeCrestSpec(dice, {}, ''),
   };
+  // v0.6.0: bandera que va armando el jugador. autoName: el último nombre sorteado (si el jugador no lo
+  // cambió, al escoger otro país se sortea uno de allá)
+  let flag = { layout: defaults.flag.layout, colors: [...defaults.flag.colors] };
+  let slot = defaults.slot;
+  let autoName = keep ? keep.autoName : defaults.city;
   // Lo que lleve llenado el jugador, para no perderlo si cambia de idioma
   const current = (root) => {
     const f = new FormData(root.querySelector('form'));
@@ -305,10 +323,20 @@ function showSetup(keep = null) {
       months: Number(f.get('months')),
       difficulty: f.get('difficulty'),
       tutorial: !!f.get('tutorial'),
+      country: f.get('country') || defaults.country,
+      flag,
+      slot,
+      crest: defaults.crest,
+      autoName,
     };
   };
+  const drawFlag = (root) => {
+    root.querySelector('[data-flag-maker]').innerHTML = flagMakerHTML(flag, slot, tintCrest({ ...defaults.crest }, flag.colors));
+  };
 
-  openModal('setup', setupHTML(canContinue, defaults) + `<button class="corner-opt" data-options>${glyph('gear')} ${T('Opciones', 'Options')}</button>`, (root) => {
+  // La moneda de la caja inicial sigue al país que esté marcado
+  setCountry(defaults.country);
+  openModal('setup', setupHTML(canContinue, { ...defaults, crest: tintCrest({ ...defaults.crest }, flag.colors) }) + `<button class="corner-opt" data-options>${glyph('gear')} ${T('Opciones', 'Options')}</button>`, (root) => {
     root.querySelectorAll('[data-lang]').forEach((b) =>
       b.addEventListener('click', () => {
         const keepNow = current(root);
@@ -319,11 +347,38 @@ function showSetup(keep = null) {
       const input = e.target;
       if (input.type !== 'radio') return;
       root.querySelectorAll(`input[name="${input.name}"]`).forEach((r) => r.closest('label').classList.toggle('on', r.checked));
+      // Otro país: si el nombre era sorteado, se sortea uno que suene de allá
+      const name = root.querySelector('#city-name');
+      if (input.name === 'country' && name.value === autoName) name.value = autoName = randomCityName(dice, cultureFor(input.value));
+      if (input.name === 'country') {
+        setCountry(input.value);
+        root.querySelectorAll('[data-cash]').forEach((el) => (el.textContent = money(+el.dataset.cash)));
+      }
       sfx.click();
     });
     root.querySelector('[data-dice]').addEventListener('click', () => {
-      root.querySelector('#city-name').value = randomCityName(dice);
+      const c = new FormData(root.querySelector('form')).get('country') || defaults.country;
+      root.querySelector('#city-name').value = autoName = randomCityName(dice, cultureFor(c));
       sfx.click();
+    });
+    // Editor de la bandera: diseño, casilla de color y paleta
+    root.querySelector('[data-flag-maker]').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.layout) flag.layout = b.dataset.layout;
+      else if (b.dataset.slot) slot = Math.min(+b.dataset.slot, flag.colors.length);
+      else if (b.dataset.color) {
+        flag.colors[slot] = b.dataset.color;
+        if (slot < 2) slot += 1;
+      } else if ('drop' in b.dataset) {
+        flag.colors = flag.colors.slice(0, 2);
+        slot = Math.min(slot, 1);
+      } else if ('flagDice' in b.dataset) {
+        flag = randomFlag(dice);
+        slot = 0;
+      } else return;
+      sfx.click();
+      drawFlag(root);
     });
     root.querySelector('[data-options]').addEventListener('click', () => showOptions(false));
     root.querySelector('[data-continue]')?.addEventListener('click', () => {
@@ -334,18 +389,24 @@ function showSetup(keep = null) {
     root.querySelector('form').addEventListener('submit', (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
+      const country = String(f.get('country') || 'co');
+      settings.country = country;
+      saveSettings(settings);
       const s = G.newGame({
         cityName: String(f.get('city') || '').trim() || defaults.city,
         honorific: f.get('honorific'),
         months: Number(f.get('months')),
         difficulty: f.get('difficulty'),
+        country,
+        flag,
       });
       if (f.get('tutorial')) s.tutorial = { step: 0 };
       Save.save(s);
-      track('game_start', { difficulty: s.difficulty, months: s.maxMonths, lang: getLang(), tutorial: !!s.tutorial });
+      track('game_start', { difficulty: s.difficulty, months: s.maxMonths, lang: getLang(), tutorial: !!s.tutorial, country: s.country });
       sfx.pen();
       closeModal();
       startWith(s);
+      if (!s.tutorial) playScene('posesion');
     });
   });
 }
@@ -700,6 +761,7 @@ async function endMonth() {
 // ---------------------------------------------------------------------------
 function renderAll() {
   if (!state) return;
+  useCountry(state); // al volver del recorrido o de la pantalla de inicio
   renderLedger();
   renderMap();
   renderContracts();
@@ -774,7 +836,7 @@ function showCouncil() {
           closeModal();
           if (r.passed) return stampAndSend('approve', {});
           await stampAndSend('reject', {});
-          return toast(T(`El Concejo hundió el proyecto: ${r.yes} a ${r.no}.`, `The Council voted it down: ${r.yes} to ${r.no}.`), 'bad');
+          return toast(T(`${Icap('council')} hundió el proyecto: ${r.yes} a ${r.no}.`, `${Icap('council')} voted it down: ${r.yes} to ${r.no}.`), 'bad');
         }
       });
     });
@@ -1110,7 +1172,7 @@ function renderMap() {
     iconOf: (type) => BUILDINGS[type].icon,
   });
   $('#board').classList.toggle('picking', pickMode);
-  const biome = BIOMES[state.map.biome];
+  const biome = biomeOf(state.map.biome);
   $('#map-title').innerHTML =
     esc(T(`Plano de ${state.cityName}`, `Map of ${state.cityName}`)) + (biome ? `<span class="map-biome"><span class="sep"> · </span>${biomeIcon(state.map.biome)} ${esc(tr(biome.name))}</span>` : '');
   $('#map-info').innerHTML = pickMode
@@ -1354,13 +1416,83 @@ function showReport(report) {
       G.startMonth(state);
       persist();
       sfx.paper();
-      renderAll();
+      playQueued().then(renderAll);
     });
   });
 }
 
+// ---------------------------------------------------------------------------
+// Cinemáticas (v0.6.0): escena encima de todo; un toque, Esc o Enter la cierra
+// ---------------------------------------------------------------------------
+let sceneOpen = false;
+function playScene(id, data = {}) {
+  return new Promise((resolve) => {
+    const sc = state && sceneFor(state, id, data);
+    if (!sc) return resolve();
+    sceneOpen = true;
+    const still = !motion();
+    const timers = [];
+    const el = document.createElement('div');
+    el.className = `cine cine-${id}${still ? ' still' : ''}`;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', sc.title);
+    el.innerHTML = `<div class="cine-stage">${sc.svg}</div>
+      <div class="cine-cap"><b>${esc(sc.title)}</b>${sc.sub ? `<small>${esc(sc.sub)}</small>` : ''}</div>
+      <button class="cine-skip" type="button">${T('Saltar', 'Skip')} ▸</button>`;
+    document.body.appendChild(el);
+    if (audioUnlocked) setBusVolume('music', settings.musicVolume * 0.25);
+    if (!still) for (const [t, name] of sc.sounds) timers.push(setTimeout(() => sfx[name]?.(), t * 1000));
+    const btn = el.querySelector('.cine-skip');
+    timers.push(
+      setTimeout(() => {
+        btn.textContent = `${T('Continuar', 'Continue')} ▸`;
+        btn.classList.add('done');
+      }, (still ? 0.2 : sc.dur) * 1000),
+    );
+    let closed = false;
+    const onKey = (e) => {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        close();
+      }
+    };
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      timers.forEach(clearTimeout);
+      document.removeEventListener('keydown', onKey);
+      if (audioUnlocked) setBusVolume('music', settings.musicVolume * 0.8);
+      el.classList.add('out');
+      setTimeout(() => {
+        el.remove();
+        sceneOpen = false;
+        resolve();
+      }, 330);
+    };
+    el.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    btn.focus({ preventScroll: true });
+  });
+}
+
+/** Las escenas que dejó el cierre del mes (por ahora, la investigación que se abre). */
+async function playQueued() {
+  const q = state?.scenes || [];
+  if (!q.length) return;
+  state.scenes = [];
+  persist();
+  for (const s of q) await playScene(s.id, s);
+}
+
 function showEnding() {
   music.setStress(state.status.win ? 0 : 0.7, true); // perder suena tenso, no a carrera
+  // v0.6.0: la escena del final, una sola vez (si se recarga la página, va directo a la tarjeta)
+  const scene = endingScene(state);
+  if (scene && !state.status.scene) {
+    state.status.scene = true;
+    persist();
+    return playScene(scene).then(() => state?.status && showEnding());
+  }
   openModal('ending', endingHTML(state), (root) =>
     root.querySelector('[data-new]').addEventListener('click', () => {
       Save.clear();

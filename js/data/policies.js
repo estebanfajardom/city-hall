@@ -18,8 +18,8 @@ const prepCond = (key, kinds) => (s) =>
 export const POLICIES = {
   impuesto_alza: {
     from: { es: 'Secretaría de Hacienda', en: 'Treasury Department' },
-    title: { es: 'Proyecto de acuerdo: alza del 10% en el impuesto predial', en: 'Draft ordinance: 10% property tax increase' },
-    body: { es: 'Hacienda advierte que el recaudo no alcanza para las obras que el municipio necesita y propone subir la tarifa del predial. El Concejo ya lo aprobó en segundo debate; solo falta su firma.', en: 'The Treasury warns that revenue isn\'t enough for the works the town needs and proposes raising the property tax rate. The Council already passed it on second reading; it only needs your signature.' },
+    title: { es: 'Proyecto de acuerdo: alza del 10% en el {propertyTax}', en: 'Draft ordinance: 10% {propertyTax} increase' },
+    body: { es: 'Hacienda advierte que el recaudo no alcanza para las obras que el municipio necesita y propone subir la tarifa del {propertyTax}. {Council} ya lo aprobó en segundo debate; solo falta su firma.', en: 'The Treasury warns that revenue isn\'t enough for the works the town needs and proposes raising the {propertyTax} rate. {Council} already passed it on second reading; it only needs your signature.' },
     approveText: { es: 'Recaudo +10% permanente. Molestia inmediata (-5 de aprobación) y descontento mientras dure.', en: 'Permanent +10% revenue. Immediate annoyance (-5 approval) and discontent while it lasts.' },
     rejectText: { es: 'Todo sigue igual. Hacienda seguirá insistiendo.', en: 'Nothing changes. The Treasury will keep insisting.' },
     approve: { taxRate: 0.1, approval: -5 },
@@ -27,11 +27,11 @@ export const POLICIES = {
     cond: (s) => s.taxRate < 1.35,
   },
   impuesto_rebaja: {
-    from: { es: 'Bancada ciudadana del Concejo', en: 'Citizens\' caucus of the Council' },
+    from: { es: 'Bancada ciudadana: {councilShort}', en: 'Citizens\' caucus: {councilShort}' },
     title: { es: 'Proyecto de acuerdo: alivio tributario del 10%', en: 'Draft ordinance: 10% tax relief' },
-    body: { es: 'Varios concejales proponen bajar el predial para aliviar a las familias. Es popular, pero el faltante fiscal lo asume la alcaldía.', en: 'Several council members propose cutting the property tax to help families. It\'s popular, but City Hall pays for the fiscal gap.' },
+    body: { es: 'Varios {members} proponen bajar el {propertyTax} para aliviar a las familias. Es popular, pero el faltante fiscal lo asume la alcaldía.', en: 'Several {members} propose cutting the {propertyTax} to help families. It\'s popular, but City Hall pays for the fiscal gap.' },
     approveText: { es: 'Recaudo -10% permanente. Aprobación +4 inmediata y ciudadanos más contentos.', en: 'Permanent -10% revenue. Immediate +4 approval and happier citizens.' },
-    rejectText: { es: 'Los concejales lo cuentan en la radio (-1 de aprobación).', en: 'The council members tell everyone on the radio (-1 approval).' },
+    rejectText: { es: 'Los {members} lo cuentan en la radio (-1 de aprobación).', en: 'The {members} tell everyone on the radio (-1 approval).' },
     approve: { taxRate: -0.1, approval: 4 },
     reject: { approval: -1 },
     cond: (s) => s.taxRate > 0.75,

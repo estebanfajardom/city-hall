@@ -175,7 +175,7 @@ export function roomSVG(state) {
     <linearGradient id="folds" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".2" stop-color="#fff" stop-opacity=".15"/><stop offset=".4" stop-color="#000" stop-opacity=".35"/>
       <stop offset=".6" stop-color="#fff" stop-opacity=".12"/><stop offset=".8" stop-color="#000" stop-opacity=".3"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
-    ${stripes('flagCity', state.flag)}
+    ${stripes('flagCity', state.flag, !state.flagLayout || state.flagLayout === 'v')}
     ${stripes('flagDept', state.deptFlag)}
     <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffe2a0" stop-opacity=".45"/><stop offset="1" stop-color="#ffe2a0" stop-opacity="0"/></radialGradient>
     <filter id="soft" x="-10%" y="-10%" width="130%" height="130%"><feDropShadow dx="3" dy="4" stdDeviation="3" flood-opacity=".45"/></filter>

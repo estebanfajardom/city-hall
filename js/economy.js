@@ -8,6 +8,7 @@ import { tileAt, sectorName } from './map.js';
 import { loanStep, monthlyRate } from './finance.js';
 import { money } from './format.js';
 import { tr, bi, pick } from './i18n.js';
+import { I } from './data/countries.js';
 import { corruptionMonth, corruptionEnding, lateJustice, rumorPenalty } from './corruption.js';
 import { contractActive, onBuilt, resourceMonth, reforest } from './resources.js';
 import { planMonth, planMidterm, planResult, noteRibbon, queuePress } from './plan.js';
@@ -415,8 +416,8 @@ export function simulateMonth(state, rng) {
       (l) =>
         pick(
           l,
-          `El Banco Central ${up ? 'subió' : 'bajó'} las tasas: la IBR queda en ${ibr}% E.A.`,
-          `The Central Bank ${up ? 'raised' : 'cut'} rates: the benchmark rate (IBR) is now ${ibr}%.`,
+          `El Banco Central ${up ? 'subió' : 'bajó'} las tasas: la tasa ${I('rate', l)} queda en ${ibr}% E.A.`,
+          `The Central Bank ${up ? 'raised' : 'cut'} rates: the benchmark rate (${I('rate', l)}) is now ${ibr}%.`,
         ),
       1,
     );
@@ -430,7 +431,11 @@ export function simulateMonth(state, rng) {
   // 10. Corrupción (v0.5): el medidor baja si no hubo sobres, investigaciones, multas
   const hadInv = !!state.investigation;
   const { fine } = corruptionMonth(state, rng, { push, pick, money });
-  if (!hadInv && state.investigation) queuePress(state, 'investigation', { entity: state.investigation.entity });
+  if (!hadInv && state.investigation) {
+    queuePress(state, 'investigation', { entity: state.investigation.entity });
+    // v0.6.0: la carpeta cae sobre el escritorio al empezar el mes (la interfaz muestra la escena)
+    (state.scenes ||= []).push({ id: 'investigation', entity: state.investigation.entity });
+  }
   state.money -= fine;
 
   // 11. Restricciones del plan de salvamento
@@ -495,7 +500,7 @@ export function simulateMonth(state, rng) {
       [{ es: 'Servicio de la deuda', en: 'Debt service' }, -bal.debtService],
       [{ es: 'Desembolsos de crédito', en: 'Loan disbursements' }, disbursed],
       [{ es: 'Cobro anticipado de créditos', en: 'Loans called in early' }, -accelerated],
-      [{ es: 'Multas de la Contraloría', en: 'Comptroller fines' }, -fine],
+      [{ es: 'Multas: {auditShort}', en: '{AuditShort} fines' }, -fine],
       [{ es: 'Reparaciones', en: 'Repairs' }, -repairs],
     ].filter(([, v]) => v !== 0),
     balance: bal,
@@ -579,10 +584,10 @@ export function checkEnd(state, rng = null) {
       over: true,
       win: false,
       cause: 'bankruptcy',
-      title: { es: 'Intervención de la Gobernación', en: 'State takeover' },
+      title: { es: '{Takeover}', en: '{Takeover}' },
       text: {
-        es: 'Las arcas municipales quebraron. La Gobernación asume el control fiscal y usted sale del Despacho por la puerta de atrás.',
-        en: 'The town coffers went bust. The state government takes over the finances and you leave the Office through the back door.',
+        es: 'Las arcas municipales quebraron. {Gob} asume el control fiscal y usted sale del Despacho por la puerta de atrás.',
+        en: 'The town coffers went bust. {Gob} takes over the finances and you leave the Office through the back door.',
       },
     };
   }
@@ -614,8 +619,8 @@ export function checkEnd(state, rng = null) {
         text: bi((l) =>
           pick(
             l,
-            `Terminó su periodo con ${a}% de aprobación y ${a >= r.electionTarget ? 'su movimiento ganó las elecciones' : 'la oposición se quedó con la alcaldía'}. Pero el expediente seguía ahí: tres años después, la Fiscalía lo capturó por los sobres que recibió en el Despacho.`,
-            `You finished your term with ${a}% approval and ${a >= r.electionTarget ? 'your movement won the election' : 'the opposition took City Hall'}. But the case file was still there: three years later, prosecutors arrested you over the envelopes you took in the Office.`,
+            `Terminó su periodo con ${a}% de aprobación y ${a >= r.electionTarget ? 'su movimiento ganó las elecciones' : 'la oposición se quedó con la alcaldía'}. Pero el expediente seguía ahí: tres años después, ${I('prosecutor', l)} lo capturó por los sobres que recibió en el Despacho.`,
+            `You finished your term with ${a}% approval and ${a >= r.electionTarget ? 'your movement won the election' : 'the opposition took City Hall'}. But the case file was still there: three years later, ${I('prosecutor', l)} arrested you over the envelopes you took in the Office.`,
           ),
         ),
       };

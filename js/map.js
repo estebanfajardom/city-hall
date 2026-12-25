@@ -1,6 +1,6 @@
 // Plano del municipio: generación procedural del terreno y dibujo en <canvas>.
 import { TERRAIN } from './data/terrain.js';
-import { BIOMES } from './data/biomes.js';
+import { biomeOf } from './data/countries.js';
 import { drawIcon } from './icons.js';
 
 export const MAP_W = 12;
@@ -95,7 +95,7 @@ const OPPOSITE = { N: 'S', S: 'N', E: 'W', W: 'E' };
 export function generateMap(rng, biome = null) {
   const W = MAP_W;
   const H = MAP_H;
-  const P = biome ? BIOMES[biome] : null;
+  const P = biome ? biomeOf(biome) : null; // v0.6.0: como se ve en el país de la partida
   const map = { w: W, h: H, tiles: [] };
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {

@@ -103,6 +103,12 @@ js/data/difficulty.js  DIFFICULTIES y DURATIONS
 js/data/banks.js       BANK_TYPES (productos de crédito) y TERM_OPTIONS
 js/data/names.js       Nombres aleatorios: personas, empresas, municipios, bancos, lemas; gameDate()
 js/data/changelog.js   Notas de cada versión para la Gaceta Municipal (más nueva primero)
+js/data/countries.js   v0.6.0: los 9 países (instituciones, moneda, cultura de nombres, biomas) y el país
+                       de la partida en curso: setCountry/useCountry, I(), Icap(), deI(), aI(), biomeOf()
+js/flags.js            v0.6.0: bandera del municipio (PALETTE, diseños h/v/crest, flagSVG, cintas) y
+                       banderitas de los países
+js/cinema.js           v0.6.0: cinemáticas en SVG 1200×900 (sceneFor, endingScene) y la franja de
+                       periodistas de la rueda de prensa (pressCrowdSVG). Sin DOM: devuelve strings
 assets/fonts/          woff2 + licencias
 tests/simulacion.test.js     Partidas al azar + todo lo que se dibuja en es/en
 tests/partidas-viejas.test.js  Partidas reales de la v0.2 y la v0.3 (tests/fixtures) cargadas y jugadas
@@ -110,6 +116,8 @@ tests/musica.test.js         Cambios de ánimo de la música
 tests/tutorial.test.js       El tutorial: igual para todos y con los documentos que enseñan
 tests/bancos.test.js         Mercado de crédito v0.4 (condiciones, trampas, salvamento, Gaceta) + bot
 tests/corrupcion.test.js     Corrupción v0.5 (sobres, medidor, entidades, finales, partidas viejas) + bot
+tests/paises.test.js         v0.6.0: partidas en los 9 países pintando todo en es/en; sin {fichas} ni
+                             nombres colombianos colados; todas las cinemáticas; balance entre países
 tests/bot.js                 Bot sensato compartido por los tests de bancos y corrupción (playBot)
 dev/musica.html        Banco de pruebas para escuchar la música (no enlazado desde el juego)
 ```
@@ -430,6 +438,12 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
 - **No se traducen** los nombres propios: personas, municipios, empresas, bancos, barrios y veredas,
   ni los lemas en latín de los escudos. Tampoco "IBR" (es el nombre del indicador colombiano).
 - Al agregar contenido: todo texto nuevo debe tener su versión en inglés. El test lo vigila.
+- v0.6.0 **País**: `tr()` pasa los textos `{es, en}` por un filtro que registra `countries.js`:
+  `{council}`, `{prosecutor}`, `{Gob}`... se cambian por la institución del país (con mayúscula si la
+  ficha empieza en mayúscula), `{peso}`/`{pesos}` por la moneda y un `$8.000` literal por la moneda del
+  país. En plantillas se usa `I('council')`, `Icap('prosecutor')`, `deI('council')` ("del Concejo").
+  **Nunca escribir "Gobernación", "Procuraduría", "NIT", "Bogotá", "IBR" ni "pesos" a mano**:
+  `tests/paises.test.js` falla si se cuelan en otro país.
 
 ## 7. Balance medido
 
@@ -510,6 +524,16 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
 30. (v0.5) La corrupción paga a corto plazo y se cobra después: cada sobre queda en el expediente y
     puede salir incluso después de terminar el periodo. Rechazar sobres también tiene premio
     ("intachable"). Nada de castigo automático: siempre pasa por una investigación con pruebas.
+31. (v0.6.0) El juego no tiene que ser Colombia. No hay un estándar internacional de nombres de
+    instituciones, así que son dos capas: instituciones por país y una cultura de nombres compartida
+    por región (México, Chile y Perú comparten; Argentina va aparte por un solo apellido y nombres
+    italianos; EE. UU. y Brasil propios). Europa es UNA opción genérica con la bandera de la UE (el
+    dueño no quería España, Alemania, Italia... por separado; España sí va sola por el idioma).
+    Colombia se sortea EXACTO como antes (partidas viejas y tests no se mueven).
+32. (v0.6.0) Bandera del municipio diseñada por el jugador (colores y diseño); sus colores salen en
+    la bandera del despacho, la cinta de inauguración, la banda de posesión y la medalla final.
+33. (v0.6.0) Cinemáticas en primera persona para los momentos grandes. Ganar = condecoración al
+    mérito cívico (en Colombia el alcalde no se reelige de inmediato, así que nada de "otra banda").
 
 ## 10. Estado actual y próximos pasos
 
@@ -533,6 +557,7 @@ IBR → noticias → fin de partida. Impuestos = pop × `rules.taxPerCitizen` ×
 - Versión 0.5.0 "Tierra, riesgo y papeles" (2026-12-22, lista para publicar): todo el plan de abajo
   (v0.5 a v0.9 eran etapas de trabajo; se publican juntas como 0.5.0, con una sola edición de la
   Gaceta). `npm test` (10 archivos) OK y revisado en Chrome sin cabeza, escritorio y celular, es/en.
+  Publicada (commit 4b5906e).
 
 ### Plan acordado (2026-12-22): v0.5 → v0.9, todo en UN solo push al final
 El dueño aprobó todo; se desarrolla en orden y se publica junto cuando todo esté probado.
@@ -686,6 +711,33 @@ Concejo de 9).
 
 Cuidar en todas: partidas guardadas (lo nuevo solo en partidas nuevas), Villa del Ensayo igual para
 todos, minijuegos usables con el dedo y reloj que se pueda apagar en Opciones, bot y es/en, Gaceta.
+
+### Versión 0.6.0 "Banderas, países y ceremonias" (2026-12-24, lista para publicar)
+- **País** (`js/data/countries.js`): co, mx, ar, cl, pe, es, us, br, eu (genérico). Se escoge en el
+  inicio (`settings.country`) y se guarda en `state.country` (partidas viejas: sin country = Colombia).
+  El tutorial siempre es Colombia. Cada país trae `inst` (capital, tasa de referencia, gobierno
+  regional, entidades de control, concejo, NIT/RFC/CUIT..., predial, factura, "mermelada", membrete,
+  regla de endeudamiento), moneda (`€` después del número en español; S/ y R$ antes) y biomas con
+  nombre propio, sin páramo fuera de los Andes, Amazonía sin mar en Perú y Brasil y riesgos propios.
+  El país vive en el módulo (como el idioma): lo fijan `newGame`, `withRng`, `startMonth`, `decide`,
+  `endMonth` y en la interfaz `startWith`/`renderAll`/`showSetup`.
+- **Nombres** (`js/data/names.js`): `CULTURES` co (las listas de siempre, idénticas), latam, rio, es,
+  us, br, eu: nombres, apellidos, empresas, municipios, vecinos, bancos, prestamistas, lemas y medios.
+- **Bandera** (`js/flags.js`): editor en el inicio (diseño horizontal/vertical/con escudo, 2–3 colores
+  de una paleta de 12, dado). `state.flag` (colores) y `state.flagLayout`; el escudo se tiñe con ellos.
+- **Cinemáticas** (`js/cinema.js` + `playScene` en ui.js): posesión (al empezar, no en el tutorial),
+  investigación (cuando se abre una: `state.scenes`), y los finales prison, prison_later, removal,
+  bankruptcy, recall, election_loss, election_win (una vez: `state.status.scene`). Truco del marco: un
+  `<svg>` interno con `overflow=hidden` para que nada se salga a las franjas negras. Con movimiento
+  reducido se ve el último cuadro (`.still`). Botón Saltar → Continuar; la música baja mientras tanto.
+  Sonidos nuevos en sfx.js: applause, cheer, chant, shutter, thud, clang, step, keys, knock, clatter,
+  creak, tick, firework.
+- **Prensa**: franja de periodistas con micrófonos y flashes encima de cada pregunta.
+- **Fe de erratas**: energía "demanda / producción" como la basura; la basura dice "Sobran X t" y el
+  tooltip explica el vertedero viejo y los meses que le quedan.
+- Balance (bot, mismo bioma): los países quedan parejos; la diferencia entre países es casi toda el
+  bioma que sale. `tests/paises.test.js` (11.º archivo) lo vigila (máx. 25 puntos de diferencia).
+- Revisado en Chrome sin cabeza (escritorio y celular, es/en) con harnesses temporales ya borrados.
 - Publicado: repo `github.com/estebanfajardom/city-hall` (rama `main`) conectado a Vercel (preset
   "Other", sin build; cada push a `main` despliega solo).
 - Analítica (las dos se cargan en `index.html` solo fuera de localhost/file:, así no contamos pruebas):
