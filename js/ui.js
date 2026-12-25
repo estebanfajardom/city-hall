@@ -17,7 +17,7 @@ import { computeBalance } from './economy.js';
 import { debtIndicators, lightName, restrictions } from './banking.js';
 import { pressure } from './pressure.js';
 import { integrityLevel, corruptionOf, entityName } from './corruption.js';
-import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, mayorHint, flagMakerHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML, emergencyHTML, emergencyResultHTML, planPanelHTML, ribbonHTML, pressHTML, pressResultHTML, directoryHTML, councilHTML } from './views.js';
+import { renderDoc, reportHTML, shortEffects, containerHTML, setupHTML, mayorHint, flagMakerHTML, flagSummaryHTML, flagDialogHTML, optionsHTML, endingHTML, nameplateHTML, creditHTML, practiceEndHTML, gazetteHTML, emergencyHTML, emergencyResultHTML, planPanelHTML, ribbonHTML, pressHTML, pressResultHTML, directoryHTML, councilHTML } from './views.js';
 import { planStatus, PRESS_SECONDS } from './plan.js';
 import { CHANGELOG, newerThan } from './data/changelog.js';
 import { VERSION } from './version.js';
@@ -356,8 +356,11 @@ function showSetup(keep = null) {
   };
   // Los escudos para escoger, con los colores de la bandera
   const tinted = () => crests.map((c) => tintCrest({ ...c }, flag.colors));
+  // El editor va en una ventana aparte (montada en <body>, encima del inicio) para no recargar la pantalla
   const drawFlag = (root) => {
-    root.querySelector('[data-flag-maker]').innerHTML = flagMakerHTML(flag, slot, tinted(), crestIdx);
+    const maker = document.querySelector('.flag-dialog [data-flag-maker]');
+    if (maker) maker.innerHTML = flagMakerHTML(flag, slot, tinted(), crestIdx);
+    root.querySelector('.flag-summary').innerHTML = flagSummaryHTML(flag, tinted()[crestIdx]);
   };
   const form = (root) => new FormData(root.querySelector('form'));
   // Nombre del alcalde: vacío por defecto. Solo el dado pone uno, y si sigue siendo ese (el jugador no
@@ -400,8 +403,8 @@ function showSetup(keep = null) {
       rerollMayor(root, true);
       sfx.click();
     });
-    // Editor de la bandera: diseño, casilla de color y paleta
-    root.querySelector('[data-flag-maker]').addEventListener('click', (e) => {
+    // Editor de la bandera: diseño, casilla de color, paleta y escudo, en su propia ventana
+    const onFlagClick = (e) => {
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.layout) flag.layout = b.dataset.layout;
@@ -429,6 +432,34 @@ function showSetup(keep = null) {
       } else return;
       sfx.click();
       drawFlag(root);
+    };
+    const closeFlag = () => {
+      document.querySelector('.flag-dialog')?.remove();
+      document.removeEventListener('keydown', escFlag, true);
+      root.querySelector('[data-flag-open]')?.focus();
+    };
+    const escFlag = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      closeFlag();
+    };
+    root.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-flag-open]')) return;
+      const dlg = document.createElement('div');
+      dlg.className = 'flag-dialog';
+      dlg.innerHTML = flagDialogHTML();
+      document.body.appendChild(dlg);
+      drawFlag(root);
+      dlg.addEventListener('click', (ev) => {
+        if (ev.target === dlg || ev.target.closest('[data-flag-done]')) {
+          sfx.click();
+          return closeFlag();
+        }
+        if (ev.target.closest('[data-flag-maker]')) onFlagClick(ev);
+      });
+      document.addEventListener('keydown', escFlag, true);
+      dlg.querySelector('[data-flag-done]').focus();
+      sfx.paper();
     });
     root.querySelector('[data-options]').addEventListener('click', () => showOptions(false));
     root.querySelector('[data-continue]')?.addEventListener('click', () => {

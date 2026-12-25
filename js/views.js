@@ -1144,10 +1144,10 @@ export function setupHTML(saved, defaults) {
             <label class="pill ${defaults.honorific === 'alcaldesa' ? 'on' : ''}"><input type="radio" name="honorific" value="alcaldesa" ${defaults.honorific === 'alcaldesa' ? 'checked' : ''}><b>${T('Señora Alcaldesa', 'Madam Mayor')}</b></label>
           </div></div>
       </div>
-      <span class="field-label">${T('País', 'Country')}</span>
+      <span class="field-label">${T('País', 'Country')} <small class="field-hint">${T('Define la moneda, los nombres de las entidades y de la gente, y la geografía del municipio.', 'Sets the currency, the names of institutions and people, and the town’s geography.')}</small></span>
       <div class="countries">${countryPicker(defaults.country)}</div>
-      <span class="field-label">${T('Bandera del municipio', 'Town flag')}</span>
-      <div class="flag-maker" data-flag-maker>${flagMakerHTML(defaults.flag, defaults.slot ?? 0, defaults.crests, defaults.crestIdx ?? 0)}</div>
+      <span class="field-label">${T('Bandera y escudo', 'Flag and crest')}</span>
+      <div class="flag-summary">${flagSummaryHTML(defaults.flag, defaults.crests[defaults.crestIdx ?? 0])}</div>
       <span class="field-label">${T('Duración del periodo', 'Length of term')}</span>
       <div class="pills">${durs}</div>
       <span class="field-label">${T('Dificultad', 'Difficulty')}</span>
@@ -1169,6 +1169,20 @@ function countryPicker(sel) {
       <input type="radio" name="country" value="${id}" ${id === sel ? 'checked' : ''}>${countryFlagSVG(id, 40)}
       <b>${esc(tr(c.name))}</b>${c.sub ? `<small>${esc(tr(c.sub))}</small>` : ''}</label>`;
   }).join('');
+}
+
+/** En el inicio: la bandera y el escudo como quedaron, y el botón que abre el editor. */
+export function flagSummaryHTML(flag, crest) {
+  return `<span class="fs-preview">${flagSVG(flag, { w: 78, crest })}${crestSVG(crest, { size: 34 })}</span>
+    <button type="button" class="btn fs-open" data-flag-open>${T('Personalizar bandera y escudo', 'Customize flag and crest')}</button>`;
+}
+
+/** La ventana del editor (se monta encima del inicio). */
+export function flagDialogHTML() {
+  return `<div class="flag-dialog-card" role="dialog" aria-modal="true" aria-label="${T('Bandera y escudo del municipio', 'Town flag and crest')}">
+    <h3>${T('Bandera y escudo del municipio', 'Town flag and crest')}</h3>
+    <div class="flag-maker" data-flag-maker></div>
+    <div class="fd-actions"><button type="button" class="btn-sign" data-flag-done>${T('Listo', 'Done')}</button></div></div>`;
 }
 
 /**

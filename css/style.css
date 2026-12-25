@@ -933,6 +933,15 @@ body.backdrop .modal { background: rgba(15, 10, 6, .55); }
 .cty.on { background: #2a1d12; color: #f6efdc; border-color: #2a1d12; }
 .cty:focus-within { outline: 2px solid #c9a032; }
 .flag-maker { display: flex; flex-direction: column; gap: .45rem; padding: .6rem; border: 1px solid #c9b88f; border-radius: 4px; background: rgba(255, 255, 255, .25); }
+.field-hint { text-transform: none; letter-spacing: 0; font: italic 400 .78rem var(--text); color: #7a6448; margin-left: .3rem; }
+.flag-summary { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.fs-preview { display: flex; align-items: center; gap: .5rem; }
+.fs-preview .flag { display: block; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+.fs-open { font-size: .9rem; }
+.flag-dialog { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 2rem 1rem; background: rgba(15, 10, 6, .6); }
+.flag-dialog-card { margin: auto 0; width: 40rem; max-width: 100%; background: var(--paper) var(--fibers); padding: 1.3rem 1.5rem; box-shadow: 0 20px 60px rgba(0, 0, 0, .7); text-align: left; font-family: var(--text); }
+.flag-dialog-card h3 { font: 700 1.35rem var(--serif); text-align: center; margin: 0 0 .7rem; }
+.fd-actions { text-align: center; margin-top: .8rem; }
 .fm-top { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
 .fm-sub { font: 700 .7rem var(--serif); text-transform: uppercase; letter-spacing: .08em; color: #6b5338; }
 .fm-sub small { text-transform: none; letter-spacing: 0; font-weight: 400; font-style: italic; }
@@ -962,6 +971,8 @@ body.backdrop .modal { background: rgba(15, 10, 6, .55); }
   .fm-palette { grid-template-columns: repeat(6, 1fr); }
   .fm-sw { min-width: 1.6rem; }
   .fm-oncrest { margin-left: 0; }
+  .flag-dialog { padding: .6rem; }
+  .flag-dialog-card { padding: 1rem .8rem; }
 }
 .corner-opt { position: fixed; top: .8rem; right: .8rem; z-index: 2; margin: 0 !important; }
 .corner-opt { font: 700 .85rem var(--serif); padding: .45rem .8rem; border-radius: 4px; border: 1px solid #5a4318; background: linear-gradient(#e2c27a, #a8853f); cursor: pointer; }

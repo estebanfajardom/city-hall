@@ -25,16 +25,16 @@ export const CHANGELOG = [
         icon: 'pin',
         title: { es: 'La bandera del municipio', en: 'Your town flag' },
         text: {
-          es: 'Al empezar, escoja dos o tres colores, uno de trece diseños (franjas, cruz, aspa, triángulo, disco…) y el escudo del municipio entre varios, con o sin él en la bandera. Esos colores salen en la bandera del Despacho, en la cinta de las inauguraciones, en la banda de la posesión y en la medalla final.',
-          en: 'When you start, pick two or three colors, one of thirteen designs (stripes, cross, saltire, triangle, disc…) and the town crest from several options, on the flag or not. Those colors show up on the Office flag, the inauguration ribbon, the swearing-in sash and the final medal.',
+          es: 'Al empezar, toque «Personalizar bandera y escudo»: dos o tres colores, uno de trece diseños (franjas, cruz, aspa, triángulo, disco…) y el escudo del municipio entre varios, con o sin él en la bandera. Esos colores salen en la bandera del Despacho, en la cinta de las inauguraciones, en la banda de la posesión y en la medalla final, y el escudo en todas sus cartas.',
+          en: 'When you start, tap "Customize flag and crest": two or three colors, one of thirteen designs (stripes, cross, saltire, triangle, disc…) and the town crest from several options, on the flag or not. Those colors show up on the Office flag, the inauguration ribbon, the swearing-in sash and the final medal, and the crest on all your letters.',
         },
       },
       {
         icon: 'people',
         title: { es: 'Con nombre propio', en: 'On a first-name basis' },
         text: {
-          es: 'Escriba su nombre al empezar y las cartas, los sobres y la posesión irán dirigidos a usted: «Señor Alcalde Fernando Villegas». Si lo deja en blanco, sigue siendo «Señor Alcalde» a secas.',
-          en: 'Type your name when you start, and letters, envelopes and the swearing-in will be addressed to you: "Mayor Fernando Villegas". Leave it blank and it stays plain "Mr. Mayor".',
+          es: 'Si quiere, escriba su nombre al empezar y las cartas, los sobres, la posesión y la medalla irán dirigidos a usted: «Señor Alcalde Fernando Villegas». Es opcional: si lo deja en blanco, sigue siendo «Señor Alcalde» o «Señora Alcaldesa» a secas.',
+          en: 'If you like, type your name when you start, and letters, envelopes, the swearing-in and the medal will be addressed to you: "Mayor Fernando Villegas". It\'s optional: leave it blank and it stays plain "Mr. Mayor" or "Madam Mayor".',
         },
       },
       {
@@ -54,11 +54,19 @@ export const CHANGELOG = [
         },
       },
       {
+        icon: 'news',
+        title: { es: 'La Gaceta, completa', en: 'The full Gazette' },
+        text: {
+          es: 'Cuando llega una versión nueva, abajo de las novedades hay un botón para leer las ediciones anteriores, con un índice por versión: todo lo que se ha agregado y corregido desde la v0.2.0.',
+          en: 'When a new version arrives, below the news there is a button to read past editions, with an index by version: everything added and fixed since v0.2.0.',
+        },
+      },
+      {
         icon: 'trash',
         title: { es: 'Fe de erratas', en: 'Corrections' },
         text: {
-          es: 'La energía se lee como la basura: primero lo que se usa y después lo que hay (104 / 132 MW). La tarjeta de la basura dice cuánto sobra, y al pasarle el cursor explica el vertedero viejo y cuántos meses le quedan. Y esta Gaceta ahora tiene un botón para leer las ediciones anteriores.',
-          en: 'Energy now reads like garbage: what you use first, then what you have (104 / 132 MW). The garbage card says how much room is left, and hovering over it explains the old dump and how many months it has left. And this Gazette now has a button to read past editions.',
+          es: 'La energía se lee como la basura: primero lo que se usa y después lo que hay (104 / 132 MW). La tarjeta de la basura dice cuánto sobra, y al pasarle el cursor explica el vertedero viejo y cuántos meses le quedan. La pantalla de inicio quedó más liviana, el trato arranca en «Señor Alcalde» y, junto al país, se explica para qué sirve.',
+          en: 'Energy now reads like garbage: what you use first, then what you have (104 / 132 MW). The garbage card says how much room is left, and hovering over it explains the old dump and how many months it has left. The start screen is lighter, the title starts on "Mr. Mayor", and the country picker explains what it is for.',
         },
       },
     ],

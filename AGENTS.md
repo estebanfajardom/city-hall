@@ -723,7 +723,11 @@ todos, minijuegos usables con el dedo y reloj que se pueda apagar en Opciones, b
   `endMonth` y en la interfaz `startWith`/`renderAll`/`showSetup`.
 - **Nombres** (`js/data/names.js`): `CULTURES` co (las listas de siempre, idénticas), latam, rio, es,
   us, br, eu: nombres, apellidos, empresas, municipios, vecinos, bancos, prestamistas, lemas y medios.
-- **Bandera** (`js/flags.js`): editor en el inicio: 2–3 colores de una paleta de 12 (el "+" agrega el
+- **Bandera** (`js/flags.js`): en el inicio solo se ve un resumen (bandera + escudo) y el botón
+  "Personalizar bandera y escudo", que abre el editor en una ventana aparte (`.flag-dialog`, montada
+  en `<body>` porque `.modal` tiene backdrop-filter; se cierra con Listo, clic afuera o Esc). El dueño
+  pidió esto porque el inicio se veía muy cargado. Junto a "País" va una nota de para qué sirve.
+  El editor: 2–3 colores de una paleta de 12 (el "+" agrega el
   tercero de una vez), 13 diseños (`LAYOUTS`: franjas, verticales, franja ancha, palo ancho, diagonal,
   triángulo, cruz nórdica, cruz, aspa, cantón, cuartelada, disco, borde; cada uno sirve con 2 o 3
   colores y dice dónde va el escudo) y el escudo del municipio entre 8 (`crestChoices`, con dado), con
